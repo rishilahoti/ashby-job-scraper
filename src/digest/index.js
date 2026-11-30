@@ -3,12 +3,11 @@ const path = require('path');
 const nodemailer = require('nodemailer');
 const config = require('../config');
 const { logger, timeLimit } = require('../utils');
-const { buildDigest, buildWeeklyPost, copyFacts } = require('./content');
+const { buildDigest, copyFacts } = require('./content');
 const { writeCopy } = require('./writer');
 const linkedin = require('../linkedin');
 
 const REPO = 'rishilahoti/ashby-job-scraper';
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 // What shipped, for the build-in-public post. Public repo, so no token needed;
 // dependabot bumps aren't news. Best effort: the digest goes out without it.
@@ -148,24 +147,6 @@ async function lastDigestAt(pool) {
   return rows[0] ? new Date(rows[0].value) : null;
 }
 
-// Weekends: one post on the user's profile about the last 7 days, Saturday's
-// a recap and Sunday's the week's best jobs. Built even when the profile
-// can't post, so the email has it to copy. Null on weekdays or when Sunday
-// has no jobs; best effort, the daily digest goes out without it.
-async function weeklyPost(pool, until) {
-  if (!linkedin.isWeekend(until)) return null;
-  try {
-    const kind = until.getUTCDay() === 6 ? 'recap' : 'jobs';
-    const data = { ...(await collectDigestData(pool, { since: new Date(until - WEEK_MS) })), date: until, week: true };
-    const { copy } = await writeCopy(copyFacts(data));
-    const text = buildWeeklyPost({ ...data, copy }, kind);
-    return text && { kind, text };
-  } catch (err) {
-    logger.error(`Weekly LinkedIn post failed: ${err.message}`);
-    return null;
-  }
-}
-
 // Each digest covers everything since the previous one was sent: nothing
 // shows up twice, and jobs a restart run found during the day aren't missed.
 // Without a previous send, it covers the last 23 hours.
@@ -179,12 +160,9 @@ async function runDigest(pool, { since, dryRun = false } = {}) {
   // slots still ahead.
   const slots = linkedin.enabled('page') ? linkedin.postSlots(3, until) : [];
   const late = linkedin.enabled('page') && !slots.length ? ' LinkedIn: nothing posts itself on the page today (its times have passed).' : '';
-  let weekly = await weeklyPost(pool, until);
-  // The profile, every day: the same update at 09:00 IST, and on weekends the
-  // weekly post after it at 15:00. A late digest drops the weekly one first.
-  let profileSlots = linkedin.enabled('profile') ? linkedin.postSlots(weekly ? 2 : 1, until) : [];
-  if (weekly) weekly = { ...weekly, postAt: profileSlots[1] || null };
-  let email = buildDigest({ ...data, copy, copyNote: note + late, postAt: slots.length ? slots : null, weekly, profileAt: profileSlots[0] });
+  // The profile, every day: the same update, at 09:00 IST.
+  let profileSlots = linkedin.enabled('profile') ? linkedin.postSlots(1, until) : [];
+  let email = buildDigest({ ...data, copy, copyNote: note + late, postAt: slots.length ? slots : null, profileAt: profileSlots[0] });
 
   if (dryRun) {
     fs.mkdirSync(config.notify.reportsDir, { recursive: true });
@@ -217,20 +195,17 @@ async function runDigest(pool, { since, dryRun = false } = {}) {
   let profileQueued = true;
   if (profileSlots.length) {
     try {
-      profileQueued = await linkedin.schedulePosts(pool, [email.posts[0], weekly?.text], profileSlots, 'profile');
-      if (profileQueued) logger.info(`Queued ${profileSlots.length} LinkedIn profile posts`);
+      profileQueued = await linkedin.schedulePosts(pool, [email.posts[0]], profileSlots, 'profile');
+      if (profileQueued) logger.info('Queued the LinkedIn profile post');
     } catch (err) {
       profileQueued = false;
-      logger.error(`Queueing the LinkedIn profile posts failed: ${err.message}`);
+      logger.error(`Queueing the LinkedIn profile post failed: ${err.message}`);
     }
-    if (!profileQueued) {
-      profileSlots = [];
-      if (weekly) weekly = { ...weekly, postAt: null };
-    }
+    if (!profileQueued) profileSlots = [];
   }
   if (problem || !profileQueued) {
     const copyNote = problem ? `${note} LinkedIn: ${problem}, so they don't post themselves.` : note + late;
-    email = buildDigest({ ...data, copy, copyNote, postAt: problem || !slots.length ? null : slots, weekly, profileAt: profileSlots[0] });
+    email = buildDigest({ ...data, copy, copyNote, postAt: problem || !slots.length ? null : slots, profileAt: profileSlots[0] });
   }
   await transport.sendMail({ from: `Ashby Jobs <${from}>`, to, subject: email.subject, text: email.text, html: email.html });
   logger.info(`Daily digest sent to ${to}`);

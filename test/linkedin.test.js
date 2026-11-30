@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { littleText, postSlots, isWeekend, enabled } = require('../src/linkedin');
+const { littleText, postSlots, enabled } = require('../src/linkedin');
 
 test('littleText escapes what LinkedIn reserves and keeps hashtags', () => {
   assert.equal(littleText('1. ML Engineer at Acme (Remote)'), '1. ML Engineer at Acme \\(Remote\\)');
@@ -24,12 +24,6 @@ test('postSlots: 09:00, 15:00 and 21:00 IST every day; a late digest keeps only 
   // Weekdays too: the Page posts every day.
   assert.equal(postSlots(3, new Date('2026-10-09T00:15:00Z')).length, 3);
   assert.deepEqual(iso(postSlots(1, new Date('2026-10-11T00:15:00Z'))), ['2026-10-11T03:30:00.000Z']);
-});
-
-test('isWeekend: Saturday and Sunday only', () => {
-  assert.equal(isWeekend(new Date('2026-10-10T00:15:00Z')), true); // Saturday
-  assert.equal(isWeekend(new Date('2026-10-11T00:15:00Z')), true); // Sunday
-  assert.equal(isWeekend(new Date('2026-10-09T00:15:00Z')), false); // Friday
 });
 
 test('enabled: the Page needs its token and id, the profile its own token', () => {
