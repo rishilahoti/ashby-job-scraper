@@ -208,12 +208,13 @@ test('post 1: a busy day\'s shipped list gives way so the post fits LinkedIn', (
 
 test('buildDigest: the email says when each post goes out', () => {
   const postAt = postSlots(3, new Date('2026-10-04T00:10:00Z'));
-  const weekly = { kind: 'recap', text: 'The week in jobs.', postAt: postAt[0] };
-  const { text, posts } = buildDigest({ ...baseData(), postAt, weekly });
+  const weekly = { kind: 'recap', text: 'The week in jobs.', postAt: postAt[1] };
+  const { text, posts } = buildDigest({ ...baseData(), postAt, weekly, profileAt: postAt[0] });
+  assert.match(text, /== Post 1: platform update · posts itself at 09:00 IST · on your profile too at 09:00 IST/);
   assert.match(text, /These post themselves on the Ashby Jobs LinkedIn page at 09:00, 15:00 and 21:00 IST\./);
   assert.match(text, /== Post 3: today's jobs \(hook B\) · posts itself at 21:00 IST/);
-  assert.match(text, /== Your profile: week in review · posts itself at 09:00 IST .*\n-+\nThe week in jobs\.\n/);
-  // Only the Page's posts are queued from `posts`; the weekly one goes on its own.
+  assert.match(text, /== Your profile: week in review · posts itself at 15:00 IST .*\n-+\nThe week in jobs\.\n/);
+  // The Page's posts; the profile gets posts[0] and the weekly one on its own.
   assert.equal(posts.length, 3);
 });
 

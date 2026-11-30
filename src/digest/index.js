@@ -159,8 +159,7 @@ async function weeklyPost(pool, until) {
     const data = { ...(await collectDigestData(pool, { since: new Date(until - WEEK_MS) })), date: until, week: true };
     const { copy } = await writeCopy(copyFacts(data));
     const text = buildWeeklyPost({ ...data, copy }, kind);
-    const postAt = linkedin.enabled('profile') ? linkedin.postSlots(1, until)[0] || null : null;
-    return text && { kind, text, postAt };
+    return text && { kind, text };
   } catch (err) {
     logger.error(`Weekly LinkedIn post failed: ${err.message}`);
     return null;
@@ -181,7 +180,11 @@ async function runDigest(pool, { since, dryRun = false } = {}) {
   const slots = linkedin.enabled('page') ? linkedin.postSlots(3, until) : [];
   const late = linkedin.enabled('page') && !slots.length ? ' LinkedIn: nothing posts itself on the page today (its times have passed).' : '';
   let weekly = await weeklyPost(pool, until);
-  let email = buildDigest({ ...data, copy, copyNote: note + late, postAt: slots.length ? slots : null, weekly });
+  // The profile, every day: the same update at 09:00 IST, and on weekends the
+  // weekly post after it at 15:00. A late digest drops the weekly one first.
+  let profileSlots = linkedin.enabled('profile') ? linkedin.postSlots(weekly ? 2 : 1, until) : [];
+  if (weekly) weekly = { ...weekly, postAt: profileSlots[1] || null };
+  let email = buildDigest({ ...data, copy, copyNote: note + late, postAt: slots.length ? slots : null, weekly, profileAt: profileSlots[0] });
 
   if (dryRun) {
     fs.mkdirSync(config.notify.reportsDir, { recursive: true });
@@ -211,20 +214,23 @@ async function runDigest(pool, { since, dryRun = false } = {}) {
       logger.error(`Queueing LinkedIn page posts failed: ${err.message}`);
     }
   }
-  let weeklyQueued = true;
-  if (weekly?.postAt) {
+  let profileQueued = true;
+  if (profileSlots.length) {
     try {
-      weeklyQueued = await linkedin.schedulePosts(pool, [weekly.text], [weekly.postAt], 'profile');
-      if (weeklyQueued) logger.info('Queued the weekly LinkedIn profile post');
+      profileQueued = await linkedin.schedulePosts(pool, [email.posts[0], weekly?.text], profileSlots, 'profile');
+      if (profileQueued) logger.info(`Queued ${profileSlots.length} LinkedIn profile posts`);
     } catch (err) {
-      weeklyQueued = false;
-      logger.error(`Queueing the weekly LinkedIn post failed: ${err.message}`);
+      profileQueued = false;
+      logger.error(`Queueing the LinkedIn profile posts failed: ${err.message}`);
     }
-    if (!weeklyQueued) weekly = { ...weekly, postAt: null };
+    if (!profileQueued) {
+      profileSlots = [];
+      if (weekly) weekly = { ...weekly, postAt: null };
+    }
   }
-  if (problem || !weeklyQueued) {
+  if (problem || !profileQueued) {
     const copyNote = problem ? `${note} LinkedIn: ${problem}, so they don't post themselves.` : note + late;
-    email = buildDigest({ ...data, copy, copyNote, postAt: problem || !slots.length ? null : slots, weekly });
+    email = buildDigest({ ...data, copy, copyNote, postAt: problem || !slots.length ? null : slots, weekly, profileAt: profileSlots[0] });
   }
   await transport.sendMail({ from: `Ashby Jobs <${from}>`, to, subject: email.subject, text: email.text, html: email.html });
   logger.info(`Daily digest sent to ${to}`);

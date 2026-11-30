@@ -3,8 +3,8 @@
 //   once LINKEDIN_PAGE_ACCESS_TOKEN (from a Community Management app, scope
 //   w_organization_social; WhatRunsIndia's page token works, the user admins
 //   both Pages) and LINKEDIN_PAGE_ID are set.
-// - profile: the user's own profile, one weekly summary on Saturdays and
-//   Sundays (weekdays belong to WhatRunsIndia there). On once
+// - profile: the user's own profile, the Page's update post every day, plus a
+//   weekly summary on Saturdays and Sundays. On once
 //   LINKEDIN_ACCESS_TOKEN is set: a 60-day token from LinkedIn's token
 //   generator for an app with "Share on LinkedIn" and "Sign In with LinkedIn
 //   using OpenID Connect" (scopes openid, profile, w_member_social).
