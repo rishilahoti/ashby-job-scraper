@@ -256,7 +256,7 @@ function buildDigest(data) {
     : 'posts below are ready to copy into the Ashby Jobs LinkedIn page';
   const { weekly } = data;
   const posts = [
-    [`Post 1: platform update${when(0)}`, post1],
+    [`Post 1: platform update${when(0)}${data.profileAt ? ` · on your profile too at ${ist(data.profileAt)} IST` : ''}`, post1],
     ...jobPosts.map((p, i) => [`Post ${i + 2}: today's jobs (hook ${'AB'[i]})${when(i + 1)}`, p]),
     ...(weekly ? [[`Your profile: ${weekly.kind === 'recap' ? 'week in review' : 'best jobs of the week'}${weekly.postAt
       ? ` · posts itself at ${ist(weekly.postAt)} IST` : ' · not posted automatically'}`, weekly.text]] : []),
