@@ -3,8 +3,7 @@
 //   once LINKEDIN_PAGE_ACCESS_TOKEN (from a Community Management app, scope
 //   w_organization_social; WhatRunsIndia's page token works, the user admins
 //   both Pages) and LINKEDIN_PAGE_ID are set.
-// - profile: the user's own profile, the Page's update post every day, plus a
-//   weekly summary on Saturdays and Sundays. On once
+// - profile: the user's own profile, the Page's update post every day. On once
 //   LINKEDIN_ACCESS_TOKEN is set: a 60-day token from LinkedIn's token
 //   generator for an app with "Share on LinkedIn" and "Sign In with LinkedIn
 //   using OpenID Connect" (scopes openid, profile, w_member_social).
@@ -28,9 +27,6 @@ function enabled(target) {
   if (target === 'profile') return Boolean(process.env.LINKEDIN_ACCESS_TOKEN);
   return enabled('page') || enabled('profile');
 }
-
-// Saturday or Sunday (UTC, which is also the IST day from 05:30 IST on).
-const isWeekend = (now = new Date()) => [0, 6].includes(now.getUTCDay());
 
 // Today's fixed slots still ahead of `now`, at most `count`. A late digest
 // keeps the times and drops the posts that missed theirs, last ones first
@@ -141,4 +137,4 @@ async function postDue(pool) {
   logger.info(`Posted to LinkedIn (${post.target}): ${urn}`);
 }
 
-module.exports = { TOKENS, enabled, isWeekend, postSlots, littleText, schedulePosts, postDue };
+module.exports = { TOKENS, enabled, postSlots, littleText, schedulePosts, postDue };
