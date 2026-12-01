@@ -217,6 +217,14 @@ test('buildDigest: the email says when each post goes out', () => {
   assert.equal(posts.length, 3);
 });
 
+test('buildDigest: a late digest drops the update, it never posts in the evening', () => {
+  const postAt = postSlots(3, new Date('2026-10-04T08:00:00Z')); // 13:30 IST
+  const { text } = buildDigest({ ...baseData(), postAt });
+  assert.match(text, /== Post 1: platform update · not posted automatically/);
+  assert.match(text, /== Post 2: today's jobs \(hook A\) · posts itself at 15:00 IST/);
+  assert.match(text, /at 15:00 and 21:00 IST\./);
+});
+
 test('buildDigest: no new software jobs means no jobs posts, and says so', () => {
   const { text } = buildDigest(baseData({ candidates: [job(1, 'Account Executive', 30)] }));
   assert.ok(!text.includes("today's jobs"));

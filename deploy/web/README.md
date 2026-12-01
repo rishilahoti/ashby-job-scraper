@@ -14,7 +14,7 @@ Files on the server (not in git):
   `AUTH_TRUST_HOST`, `AUTH_GOOGLE_ID/SECRET`, `AUTH_GITHUB_ID/SECRET`, `EMAIL_*`. Changing it needs
   `docker compose up -d --force-recreate web`. `DATABASE_URL` is `postgres://<user>:<password>@db:5432/<db>`.
 - `scraper.env` (mode 600, create it before the first `docker compose up -d`; compose refuses to start without it):
-  `DATABASE_URL` (the same `@db:5432` value as `web.env`), `CRON_SCHEDULE` (`0 21 * * *`), `DIGEST_EMAIL_TO`,
+  `DATABASE_URL` (the same `@db:5432` value as `web.env`), `CRON_SCHEDULE` (`0 0 * * *`: after 00:00 UTC, since the digest goes out once per UTC day; a full scrape is ~75 min, so it is queued long before the 09:00 IST post), `DIGEST_EMAIL_TO`,
   `EMAIL_SERVER_HOST/PORT/USER/PASSWORD`, `EMAIL_FROM`, `GROQ_API_KEY`, `LINKEDIN_ACCESS_TOKEN`, `LINKEDIN_PAGE_ACCESS_TOKEN` + `LINKEDIN_PAGE_ID`. The last six are
   optional: the digest email, Groq-written LinkedIn copy and LinkedIn posting each stay off while theirs are unset.
 - `db.env` (mode 600): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, the same values the scraper

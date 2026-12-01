@@ -215,10 +215,11 @@ function buildDigest(data) {
   ];
   // IST: the one person reading this is in India.
   const ist = (d) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-  // A late digest gets fewer slots than posts (postSlots).
+  // A late digest has a null slot for each post that missed its time (postSlots).
   const when = (i) => (data.postAt ? (data.postAt[i] ? ` · posts itself at ${ist(data.postAt[i])} IST` : ' · not posted automatically') : '');
-  const intro = data.postAt
-    ? `these post themselves on the Ashby Jobs LinkedIn page at ${joinAnd(data.postAt.slice(0, 1 + jobPosts.length).map(ist))} IST`
+  const due = (data.postAt || []).slice(0, 1 + jobPosts.length).filter(Boolean);
+  const intro = due.length
+    ? `these post themselves on the Ashby Jobs LinkedIn page at ${joinAnd(due.map(ist))} IST`
     : 'posts below are ready to copy into the Ashby Jobs LinkedIn page';
   const posts = [
     [`Post 1: platform update${when(0)}${data.profileAt ? ` · on your profile too at ${ist(data.profileAt)} IST` : ''}`, post1],

@@ -12,14 +12,15 @@ test('littleText escapes what LinkedIn reserves and keeps hashtags', () => {
   assert.equal(littleText('#Hiring #OpenToWork\n#TechJobs'), '#Hiring #OpenToWork\n#TechJobs');
 });
 
-test('postSlots: 09:00, 15:00 and 21:00 IST every day; a late digest keeps only the times still ahead', () => {
-  const iso = (dates) => dates.map((d) => d.toISOString());
+test('postSlots: 09:00, 15:00 and 21:00 IST every day; a late digest drops the posts whose time passed', () => {
+  const iso = (dates) => dates.map((d) => d && d.toISOString());
   // A Saturday.
   assert.deepEqual(iso(postSlots(3, new Date('2026-10-10T00:15:00Z'))), [
     '2026-10-10T03:30:00.000Z', '2026-10-10T09:30:00.000Z', '2026-10-10T15:30:00.000Z',
   ]);
-  // 10:30 IST: 09:00 has passed, 15:00 and 21:00 stay put.
-  assert.deepEqual(iso(postSlots(3, new Date('2026-10-10T05:00:00Z'))), ['2026-10-10T09:30:00.000Z', '2026-10-10T15:30:00.000Z']);
+  // 10:30 IST: the 09:00 update is dropped, never moved to 15:00.
+  assert.deepEqual(iso(postSlots(3, new Date('2026-10-10T05:00:00Z'))), [null, '2026-10-10T09:30:00.000Z', '2026-10-10T15:30:00.000Z']);
+  assert.deepEqual(postSlots(1, new Date('2026-10-10T05:00:00Z')), []);
   assert.deepEqual(postSlots(3, new Date('2026-10-10T16:00:00Z')), []);
   // Weekdays too: the Page posts every day.
   assert.equal(postSlots(3, new Date('2026-10-09T00:15:00Z')).length, 3);
