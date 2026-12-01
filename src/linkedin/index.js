@@ -28,13 +28,14 @@ function enabled(target) {
   return enabled('page') || enabled('profile');
 }
 
-// Today's fixed slots still ahead of `now`, at most `count`. A late digest
-// keeps the times and drops the posts that missed theirs, last ones first
-// (the second jobs post is a repeat).
+// Today's fixed slots, one per post; a slot already behind `now` is null, and
+// none left is []. Each post keeps its own time: a late digest drops the posts
+// that missed theirs, never slides the 09:00 update into the evening.
 function postSlots(count, now = new Date()) {
   const first = new Date(now);
   first.setUTCHours(FIRST_SLOT_UTC[0], FIRST_SLOT_UTC[1], 0, 0);
-  return Array.from({ length: count }, (_, i) => new Date(first.getTime() + i * GAP_MS)).filter((slot) => slot >= now);
+  const slots = Array.from({ length: count }, (_, i) => new Date(first.getTime() + i * GAP_MS)).map((slot) => (slot >= now ? slot : null));
+  return slots.some(Boolean) ? slots : [];
 }
 
 // Post text is LinkedIn's "little" format, where these characters only show
@@ -52,7 +53,8 @@ async function schedulePosts(pool, texts, slots, target) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    for (const [i, text] of texts.slice(0, slots.length).entries()) {
+    for (const [i, text] of texts.entries()) {
+      if (!slots[i]) continue;
       const { rowCount } = await client.query(
         `INSERT INTO linkedin_posts (day, target, position, text, post_at)
          VALUES ((NOW() AT TIME ZONE 'UTC')::date, $1, $2, $3, $4)

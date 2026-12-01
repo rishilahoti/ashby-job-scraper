@@ -185,7 +185,7 @@ async function runDigest(pool, { since, dryRun = false } = {}) {
   let problem = null;
   if (slots.length) {
     try {
-      if (await linkedin.schedulePosts(pool, email.posts, slots, 'page')) logger.info(`Queued ${Math.min(email.posts.length, slots.length)} LinkedIn page posts`);
+      if (await linkedin.schedulePosts(pool, email.posts, slots, 'page')) logger.info(`Queued ${slots.slice(0, email.posts.length).filter(Boolean).length} LinkedIn page posts`);
       else problem = 'an earlier digest already queued today\'s page posts';
     } catch (err) {
       problem = `queueing the page posts failed (${err.message})`;
