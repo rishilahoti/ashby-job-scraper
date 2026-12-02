@@ -101,16 +101,22 @@ async function sendDailyDigest(pool) {
 // client, since an advisory lock belongs to its session.
 async function retryDigest() {
   const client = await store.getPool().connect();
+  let unlocked = false;
   try {
     const { rows } = await client.query('SELECT pg_try_advisory_lock(20260420) AS locked');
-    if (!rows[0].locked) return;
+    if (!rows[0].locked) {
+      unlocked = true;
+      return;
+    }
     try {
       await sendDailyDigest(store.getPool());
     } finally {
       await client.query('SELECT pg_advisory_unlock(20260420)');
+      unlocked = true;
     }
   } finally {
-    client.release();
+    // A client that may still hold the lock is closed, which frees it.
+    client.release(!unlocked);
   }
 }
 
@@ -136,8 +142,12 @@ async function runPipeline() {
   const pool = store.getPool();
 
   // Advisory lock: prevent two pipeline processes running concurrently against the same DB.
-  const { rows: lockRows } = await pool.query('SELECT pg_try_advisory_lock(20260420) AS locked');
+  // Held on one client for the whole run: the lock belongs to its session, and
+  // pool.query could unlock on a different connection and leak it.
+  const lockClient = await pool.connect();
+  const { rows: lockRows } = await lockClient.query('SELECT pg_try_advisory_lock(20260420) AS locked');
   if (!lockRows[0].locked) {
+    lockClient.release();
     logger.warn('Another pipeline run is already in progress — skipping this run');
     return;
   }
@@ -207,7 +217,13 @@ async function runPipeline() {
   } finally {
     // Here so that nothing failing above (the cleanup, say) costs the digest.
     await sendDailyDigest(pool);
-    await pool.query('SELECT pg_advisory_unlock(20260420)');
+    let unlocked = false;
+    try {
+      await lockClient.query('SELECT pg_advisory_unlock(20260420)');
+      unlocked = true;
+    } finally {
+      lockClient.release(!unlocked); // closing it frees a lock the unlock missed
+    }
   }
 }
 
