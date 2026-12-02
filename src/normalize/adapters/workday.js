@@ -1,10 +1,13 @@
 const { contentHash } = require('../../utils');
-const { normalizeLocation } = require('../shared');
+const { fetchHttp2 } = require('../../utils/http2');
+const { normalizeLocation, sanitizeDescription } = require('../shared');
 
-// ponytail: the public /wday/cxs/{tenant}/{site}/jobs list endpoint has no
-// description or employment-type field (only title/location/postedOn/remoteType) —
-// full text only lives on a per-posting detail endpoint, one extra HTTP request per
-// job. Shipping list-only data now, same tradeoff already accepted for SmartRecruiters.
+// The public /wday/cxs/{tenant}/{site}/jobs list endpoint has no description
+// and only a relative date ("Posted 30+ Days Ago"); both live on each posting's
+// detail record (fetchDetail), one request per job. Not a fetchDescription:
+// Workday's Cloudflare allows this server only a few detail requests a minute,
+// shared with the scrape's list requests, so the diff can't make them; a
+// daytime trickle does (backfillWorkdayDetails).
 // `_boardUrl` is injected by the fetch layer (not part of Workday's own response) —
 // it's the only way to turn `externalPath` into an absolute URL, since Workday embeds
 // no host/tenant info in each job.
@@ -62,5 +65,27 @@ function normalizeJob(raw, company) {
   };
 }
 
+// A posting's detail record, /wday/cxs/{tenant}/{site}/job/...: its
+// description and its real posting date (the list only has the scrape time).
+// A failed request throws an error carrying its HTTP `status`.
+async function fetchDetail(jobUrl) {
+  const url = new URL(jobUrl);
+  const tenant = url.hostname.split('.')[0];
+  // HTTP/2: Workday's Cloudflare 429s Node's HTTP/1.1 (utils/http2.js).
+  const res = await fetchHttp2(`${url.origin}/wday/cxs/${tenant}${url.pathname}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    res.body.resume(); // drain, so the stream closes
+    throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+  }
+  const info = (await res.json())?.jobPostingInfo;
+  return {
+    description: sanitizeDescription(info?.jobDescription) || null,
+    publishedAt: /^\d{4}-\d{2}-\d{2}$/.test(info?.startDate || '') ? `${info.startDate}T00:00:00.000Z` : null,
+  };
+}
+
 // No filterRaw: the CXS jobs endpoint only ever lists live/public postings.
-module.exports = { normalizeJob };
+module.exports = { normalizeJob, fetchDetail };

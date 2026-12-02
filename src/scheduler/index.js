@@ -1,7 +1,7 @@
 const cron = require('node-cron');
 const config = require('../config');
 const { logger, delay } = require('../utils');
-const { runPipeline, retryDigest } = require('./pipeline');
+const { runPipeline, retryDigest, backfillWorkdayDetails } = require('./pipeline');
 const store = require('../store');
 const linkedin = require('../linkedin');
 
@@ -22,6 +22,12 @@ function startScheduler() {
   // today's has gone out.
   cron.schedule('0,20,40 2 * * *', () => retryDigest()
     .catch((err) => logger.error(`Digest retry failed: ${err.message}`)), { timezone: 'UTC' });
+
+  // Workday descriptions and posting dates, a few a minute (pipeline.js), only
+  // outside the nightly scrape (00:00 UTC, ~75 min): both use the same
+  // per-IP Workday allowance.
+  cron.schedule('* 3-22 * * *', () => backfillWorkdayDetails()
+    .catch((err) => logger.error(`Workday details backfill failed: ${err.message}`)), { timezone: 'UTC', noOverlap: true });
 
   // Publishes the LinkedIn posts the digest queued, as their times come.
   if (linkedin.enabled()) {

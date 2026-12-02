@@ -233,6 +233,9 @@ async function migrateSchema(p) {
   // switched by hand (ALTER INDEX ... SET (fastupdate = off)); this is for new DBs.
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_active_places ON jobs USING GIN (places) WITH (fastupdate = off) WHERE is_active = TRUE`);
 
+  // The Workday details backfill's queue (getWorkdayJobsWithoutDescription); it
+  // shrinks as jobs get theirs. Built CONCURRENTLY on prod by hand (2026-12-02).
+  await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_workday_nodesc ON jobs (created_at DESC) WHERE is_active = TRUE AND source = 'workday' AND description = ''`);
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_active_published ON jobs (published_at DESC) WHERE is_active = TRUE`);
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_active_score ON jobs (base_score DESC) WHERE is_active = TRUE`);
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_remote ON jobs (remote)`);

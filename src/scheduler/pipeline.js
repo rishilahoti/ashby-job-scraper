@@ -6,6 +6,7 @@ const { normalizeResponse } = require('../normalize');
 // Not in normalize/index.js: the web app's +Add route imports that, and places.js
 // loads a 140 MB gazetteer. +Added jobs get their places on the next scrape.
 const { tagPlaces } = require('../normalize/places');
+const { fetchDetail } = require('../normalize/adapters/workday');
 const store = require('../store');
 const { detectChanges } = require('../diff');
 const intelligence = require('../intelligence');
@@ -50,7 +51,7 @@ async function scrapeCompany(company) {
     const rawData = await fetchJobBoard(company.slug, source);
     const normalizedJobs = normalizeResponse(rawData, company.company, source);
     tagPlaces(normalizedJobs);
-    const changes = await detectChanges(normalizedJobs, company.company, source, company.slug);
+    const changes = await detectChanges(normalizedJobs, company.company, source, company.slug, rawData.truncated);
 
     const inserted = changes.filter(c => c.type === 'JOB_NEW').length;
     const updated  = changes.filter(c => c.type === 'JOB_UPDATED').length;
@@ -93,6 +94,32 @@ async function sendDailyDigest(pool) {
     await runDigest(pool);
   } catch (err) {
     logger.error(`Daily digest failed: ${err.message}`);
+  }
+}
+
+// Workday's Cloudflare let this server through on about half of its detail
+// requests (2026-12-02, at one every 1-3 s), so a trickle: 10 a minute, 3 s
+// apart, newest jobs first. A throttled job stays queued for the next minute;
+// three 429s in a row end the minute early.
+// ponytail: ~5-12K jobs a day against a ~370K backlog; the feed's newest get
+// theirs first. Raise WORKDAY_DETAILS_PER_MINUTE if 429s turn out rare.
+const WORKDAY_DETAILS_PER_MINUTE = 10;
+
+async function backfillWorkdayDetails() {
+  const jobs = await store.getWorkdayJobsWithoutDescription(WORKDAY_DETAILS_PER_MINUTE);
+  let throttled = 0;
+  for (const job of jobs) {
+    try {
+      const { description, publishedAt } = await fetchDetail(job.job_url);
+      await store.saveJobDetail(job, description, publishedAt);
+      throttled = 0;
+    } catch (err) {
+      // Gone: marked tried (NULL), or it would head the queue forever.
+      if (err.status === 404 || err.status === 410) await store.saveJobDetail(job, null, null);
+      else if (err.status === 429 && ++throttled === 3) return;
+      else if (err.status !== 429) logger.debug(`Workday details for ${job.job_url}: ${err.message}`);
+    }
+    await delay(3000);
   }
 }
 
@@ -227,4 +254,4 @@ async function runPipeline() {
   }
 }
 
-module.exports = { runPipeline, retryDigest };
+module.exports = { runPipeline, retryDigest, backfillWorkdayDetails };

@@ -274,7 +274,9 @@ async function fetchWorkdayJobBoard(slug, source) {
   }
 
   logger.info(`Fetched ${jobs.length} jobs from ${slug} (${source})`);
-  return { jobs };
+  // At the cap the list was cut off: the diff mustn't close the jobs past it.
+  // Those 938 boards closed and re-added ~45K open jobs a day (2026-12-02).
+  return { jobs, truncated: jobs.length >= WORKDAY_MAX_PAGES * WORKDAY_PAGE_SIZE };
 }
 
 // Keka's careers page is an HTML shell that loads its jobs from a JSON
