@@ -9,6 +9,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "workday-details",
+    date: "2026-12-02",
+    title: "Workday jobs get their descriptions and real posting dates",
+    description:
+      "Jobs from Workday career sites used to show no description and the day we first saw them as their posting date, so months-old openings looked new and ranked high. They now get the full description and the date the company posted them, newest jobs first, a few thousand a day. Large Workday employers also stop showing open jobs as closed and then new again each day: we only see 200 of their jobs at a time, so a job we didn't see isn't counted as closed until it's been missing for three days.",
+  },
+  {
     id: "location-places",
     date: "2026-11-27",
     title: "The location filter finds every job in a place",

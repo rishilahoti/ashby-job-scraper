@@ -323,7 +323,38 @@ async function deactivateUnseenJobs(days = 3) {
   return rowCount;
 }
 
+// Workday jobs still waiting for their details: a random few of the newest
+// 200, so jobs whose requests keep failing can't jam the head of the queue.
+// '' means not tried yet (the list has no description); NULL means tried and
+// the posting had none or was gone. A scrape that changes a job resets it to ''.
+async function getWorkdayJobsWithoutDescription(limit) {
+  const { rows } = await getPool().query(
+    `SELECT * FROM (
+       SELECT id, job_url, title, location, remote, department, team FROM jobs
+       WHERE is_active = TRUE AND source = 'workday' AND description = ''
+       ORDER BY created_at DESC LIMIT 200
+     ) newest ORDER BY random() LIMIT $1`,
+    [limit]
+  );
+  return rows;
+}
+
+// Stores a job's description and real posting date, and re-scores it: the
+// score's keywords come mostly from the description. The scrape keeps both
+// while the list's content hash doesn't change.
+async function saveJobDetail(job, description, publishedAt) {
+  const { baseScore, matchedKeywords, minYears } = computeStoredScore({ ...job, description }, config.intelligence.rules);
+  await getPool().query(
+    `UPDATE jobs SET description = $2, published_at = COALESCE($3, published_at),
+       base_score = $4, matched_keywords = $5, min_years = $6
+     WHERE id = $1`,
+    [job.id, description, publishedAt, baseScore, matchedKeywords, minYears]
+  );
+}
+
 module.exports = {
+  getWorkdayJobsWithoutDescription,
+  saveJobDetail,
   getContentHashesForCompany,
   touchJobs,
   deactivateUnseenJobs,

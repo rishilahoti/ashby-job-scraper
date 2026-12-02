@@ -32,7 +32,9 @@ async function addDescription(job, adapter, budget) {
   if (!job.description) job.contentHash += NO_DESCRIPTION;
 }
 
-async function detectChanges(normalizedJobs, company, source, slug) {
+// `partial`: the board's list was cut off (Workday's page cap), so a job
+// missing from it isn't closed; deactivateUnseenJobs hides it after 3 days.
+async function detectChanges(normalizedJobs, company, source, slug, partial = false) {
   // The board's identity, lowercased the same way here and in the +Add route
   // (SmartRecruiters and Workday slugs keep their case for fetching).
   const board = slug?.toLowerCase();
@@ -77,7 +79,7 @@ async function detectChanges(normalizedJobs, company, source, slug) {
   }
 
   await store.touchJobs(company, unchanged, new Date().toISOString(), board);
-  const removedJobs = await store.markRemovedJobs(company, currentActiveJobIds, source, board);
+  const removedJobs = partial ? [] : await store.markRemovedJobs(company, currentActiveJobIds, source, board);
 
   for (const job of removedJobs) {
     changes.push({ type: EVENT_TYPES.JOB_REMOVED, job });
