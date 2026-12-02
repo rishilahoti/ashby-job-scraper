@@ -28,6 +28,23 @@ async function fetchShipped(since) {
   }
 }
 
+// Right after a scrape has churned ~80K rows, the scans over all live jobs can
+// outlast the pool's 30 s statement_timeout (the 2026-12-02 digest died that
+// way). They only read, so they get up to the pool's 120 s query_timeout.
+async function slowQuery(pool, sql, params) {
+  const client = await pool.connect();
+  let ok = false;
+  try {
+    await client.query("SET statement_timeout = '110s'");
+    const result = await client.query(sql, params);
+    await client.query('RESET statement_timeout');
+    ok = true;
+    return result;
+  } finally {
+    client.release(!ok); // a client that may still have the long timeout is dropped
+  }
+}
+
 async function collectDigestData(pool, { since }) {
   // Same score as web/lib/query.ts SCORE_EXPR, so "highest score" means what the feed shows.
   const { freshnessBoostHours, freshnessBoost } = config.intelligence.rules;
@@ -44,7 +61,7 @@ async function collectDigestData(pool, { since }) {
     // posting date (the adapters stamp the scrape time), so the date check
     // alone can't catch those. Day-truncated because several ATSs give only a
     // posting date, which lands on midnight UTC.
-    pool.query(
+    slowQuery(pool,
       `SELECT job_id, company, title, location, remote, team, department, (${score})::int AS score
        FROM jobs
        WHERE is_active = TRUE AND created_at >= $1
@@ -89,7 +106,7 @@ async function collectDigestData(pool, { since }) {
        FROM companies c WHERE c.created_at >= $1 ORDER BY jobs DESC, c.name`,
       [since]
     ),
-    pool.query(
+    slowQuery(pool, 
       `SELECT COUNT(*)::int AS jobs,
               COUNT(DISTINCT LOWER(TRIM(company)))::int AS companies,
               ARRAY_AGG(DISTINCT source ORDER BY source) AS sources

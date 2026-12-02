@@ -1,7 +1,7 @@
 const cron = require('node-cron');
 const config = require('../config');
 const { logger, delay } = require('../utils');
-const { runPipeline } = require('./pipeline');
+const { runPipeline, retryDigest } = require('./pipeline');
 const store = require('../store');
 const linkedin = require('../linkedin');
 
@@ -16,6 +16,12 @@ function startScheduler() {
     await delay(jitterMs);
     await runPipeline();
   });
+
+  // Retries the digest before the 09:00 IST post when the nightly run's failed
+  // (2026-12-02: a statement timeout cost the day's posts). A no-op once
+  // today's has gone out.
+  cron.schedule('0,20,40 2 * * *', () => retryDigest()
+    .catch((err) => logger.error(`Digest retry failed: ${err.message}`)), { timezone: 'UTC' });
 
   // Publishes the LinkedIn posts the digest queued, as their times come.
   if (linkedin.enabled()) {
