@@ -96,6 +96,24 @@ async function sendDailyDigest(pool) {
   }
 }
 
+// The digest alone, for the morning retry (scheduler). Skips while a scrape
+// holds the run lock: that run sends it when it ends. Lock and unlock on one
+// client, since an advisory lock belongs to its session.
+async function retryDigest() {
+  const client = await store.getPool().connect();
+  try {
+    const { rows } = await client.query('SELECT pg_try_advisory_lock(20260420) AS locked');
+    if (!rows[0].locked) return;
+    try {
+      await sendDailyDigest(store.getPool());
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(20260420)');
+    }
+  } finally {
+    client.release();
+  }
+}
+
 async function runPipeline() {
   const startTime = Date.now();
   logger.info('Pipeline run started');
@@ -193,4 +211,4 @@ async function runPipeline() {
   }
 }
 
-module.exports = { runPipeline };
+module.exports = { runPipeline, retryDigest };
