@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { Pool, Client } = require('pg');
 const config = require('../config');
 const { logger } = require('../utils');
@@ -66,7 +67,21 @@ async function initDb() {
     // racing CREATE INDEX IF NOT EXISTS on one name can fail with a duplicate.
     // Session-level lock, released when the connection closes.
     await client.query('SELECT pg_advisory_lock(20260924)');
+    // Every scrape and discover run calls this, and each ALTER TABLE in it takes
+    // an ACCESS EXCLUSIVE lock on jobs even when the column exists, so the site's
+    // reads queued behind it (and on 2026-12-05 discover's waited out the 30 s).
+    // So migrate only when migrateSchema's code changed since the last success.
+    // A hand edit to prod's schema isn't seen: change this function to re-run it.
+    const version = crypto.createHash('sha256').update(migrateSchema.toString()).digest('hex');
+    const { rows } = await client.query(`SELECT value FROM app_state WHERE key = 'schema_version'`)
+      .catch((err) => { if (err.code === '42P01') return { rows: [] }; throw err; }); // 42P01: a new database
+    if (rows[0]?.value === version) return;
     await migrateSchema(client);
+    await client.query(
+      `INSERT INTO app_state (key, value) VALUES ('schema_version', $1)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [version]
+    );
   } finally {
     await client.end();
   }
@@ -111,6 +126,12 @@ async function migrateSchema(p) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+
+  // Room on each page for a row's next version, so the nightly touch of every
+  // unchanged job is a HOT update (no index writes). At 100, only 42% were, and
+  // the rest wrote all 15 indexes, the 1.3 GB search GIN too (2026-12-06).
+  // Applies to pages as they're rewritten; prod was switched by hand the same day.
+  await p.query(`ALTER TABLE jobs SET (fillfactor = 85)`);
 
   await p.query(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_company_jobid

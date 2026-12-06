@@ -26,17 +26,23 @@ async function getContentHashesForCompany(company, source, board) {
 // column: one query per board instead of one per job. The location text and
 // places are rewritten too, so a places.js change re-tags every job on the next
 // scrape (and the first scrape after the columns were added filled them).
+// In chunks, so one statement's work doesn't grow with the board (a Workday
+// tenant lists thousands) toward the 30 s statement timeout.
+const TOUCH_CHUNK = 250;
+
 async function touchJobs(company, jobs, scrapedAt, board) {
-  if (jobs.length === 0) return;
   const pool = getPool();
-  const rows = jobs.map((job) => ({ job_id: job.jobId, location_raw: job.locationRaw ?? null, places: job.places ?? null }));
-  await pool.query(
-    `UPDATE jobs j SET scraped_at = $1, is_active = TRUE, updated_at = NOW(), board = $4,
-       location_raw = t.location_raw, places = t.places
-     FROM jsonb_to_recordset($3::jsonb) AS t(job_id TEXT, location_raw TEXT, places TEXT[])
-     WHERE j.company = $2 AND j.job_id = t.job_id`,
-    [scrapedAt, company, JSON.stringify(rows), board]
-  );
+  for (let i = 0; i < jobs.length; i += TOUCH_CHUNK) {
+    const rows = jobs.slice(i, i + TOUCH_CHUNK)
+      .map((job) => ({ job_id: job.jobId, location_raw: job.locationRaw ?? null, places: job.places ?? null }));
+    await pool.query(
+      `UPDATE jobs j SET scraped_at = $1, is_active = TRUE, updated_at = NOW(), board = $4,
+         location_raw = t.location_raw, places = t.places
+       FROM jsonb_to_recordset($3::jsonb) AS t(job_id TEXT, location_raw TEXT, places TEXT[])
+       WHERE j.company = $2 AND j.job_id = t.job_id`,
+      [scrapedAt, company, JSON.stringify(rows), board]
+    );
+  }
 }
 
 async function upsertJob(job) {
@@ -274,24 +280,44 @@ async function rescoreJobsIfRulesChanged(rules) {
   return total;
 }
 
+// Whole-table writes go in ranges of jobs.id: each statement then reads at most
+// ID_RANGE rows by the primary key, however big the table gets. As single
+// statements, the cleanup (2026-12-05) and the unseen-jobs pass (12-05, 12-06)
+// ran past the 30 s statement timeout at 1.2M rows. Small, because flipping
+// is_active is never a HOT update: each row hidden writes every index, the
+// search GIN included.
+const ID_RANGE = 5000;
+
+async function forIdRanges(fn) {
+  const { rows } = await getPool().query('SELECT COALESCE(MAX(id), 0) AS max FROM jobs');
+  for (let lo = 0; lo < rows[0].max; lo += ID_RANGE) await fn(lo, lo + ID_RANGE);
+}
+
 // Delete inactive jobs older than retentionDays to keep Neon storage under control.
 async function cleanupOldInactiveJobs(retentionDays = 30) {
   const pool = getPool();
   // The deleted jobs' snapshots go in the same statement (135K were left behind by
   // 2026-11). A NOT EXISTS sweep over all snapshots took past the 30 s timeout.
-  const { rows: [{ jobs: rowCount, snapshots }] } = await pool.query(
-    `WITH gone AS (
-       DELETE FROM jobs
-       WHERE is_active = FALSE AND updated_at < NOW() - ($1 || ' days')::INTERVAL
-       RETURNING company, job_id
-     ), snaps AS (
-       DELETE FROM job_snapshots s USING gone g
-       WHERE s.company = g.company AND s.job_id = g.job_id
-       RETURNING 1
-     )
-     SELECT (SELECT COUNT(*) FROM gone)::int AS jobs, (SELECT COUNT(*) FROM snaps)::int AS snapshots`,
-    [retentionDays]
-  );
+  let rowCount = 0;
+  let snapshots = 0;
+  await forIdRanges(async (lo, hi) => {
+    const { rows: [counts] } = await pool.query(
+      `WITH gone AS (
+         DELETE FROM jobs
+         WHERE id > $2 AND id <= $3
+           AND is_active = FALSE AND updated_at < NOW() - ($1 || ' days')::INTERVAL
+         RETURNING company, job_id
+       ), snaps AS (
+         DELETE FROM job_snapshots s USING gone g
+         WHERE s.company = g.company AND s.job_id = g.job_id
+         RETURNING 1
+       )
+       SELECT (SELECT COUNT(*) FROM gone)::int AS jobs, (SELECT COUNT(*) FROM snaps)::int AS snapshots`,
+      [retentionDays, lo, hi]
+    );
+    rowCount += counts.jobs;
+    snapshots += counts.snapshots;
+  });
   if (rowCount > 0) {
     logger.info(`Cleaned up ${rowCount} inactive jobs older than ${retentionDays} days`);
   }
@@ -309,18 +335,22 @@ async function cleanupOldInactiveJobs(retentionDays = 30) {
 // forever. Every successful scrape bumps scraped_at, so a job unseen for this
 // many days is one we can no longer vouch for. It comes back on the next
 // successful scrape that lists it.
-// ponytail: a full scan of jobs (8 s at 674K active, 2026-11). An index on scraped_at would
-// make it instant but stop every nightly touch being a cheap HOT update; add it only if
-// this nears the 30 s statement timeout.
+// No index on scraped_at: it would stop every nightly touch being a cheap HOT
+// update. Ranged by id (forIdRanges) instead, so no one statement scans it all.
 async function deactivateUnseenJobs(days = 3) {
   const pool = getPool();
-  const { rowCount } = await pool.query(
-    `UPDATE jobs SET is_active = FALSE, updated_at = NOW()
-     WHERE is_active = TRUE AND scraped_at < NOW() - ($1 || ' days')::INTERVAL`,
-    [days]
-  );
-  if (rowCount > 0) logger.info(`Deactivated ${rowCount} jobs not seen for ${days} days`);
-  return rowCount;
+  let total = 0;
+  await forIdRanges(async (lo, hi) => {
+    const { rowCount } = await pool.query(
+      `UPDATE jobs SET is_active = FALSE, updated_at = NOW()
+       WHERE id > $2 AND id <= $3
+         AND is_active = TRUE AND scraped_at < NOW() - ($1 || ' days')::INTERVAL`,
+      [days, lo, hi]
+    );
+    total += rowCount;
+  });
+  if (total > 0) logger.info(`Deactivated ${total} jobs not seen for ${days} days`);
+  return total;
 }
 
 // Workday jobs still waiting for their details: a random few of the newest

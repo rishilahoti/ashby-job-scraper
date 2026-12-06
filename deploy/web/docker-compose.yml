@@ -71,9 +71,10 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       NODE_OPTIONS: --max-old-space-size=1536
+    # A night's run logs ~80K lines; at 10m x 3 the previous night was gone by morning.
     logging:
       driver: json-file
-      options: { max-size: "10m", max-file: "3" }
+      options: { max-size: "50m", max-file: "4" }
   # The jobs database. No published port: web reaches it as db:5432 here, and the scraper, GitHub builds
   # and discover.yml come in through the tunnel (db.whatrunsindia.com -> tcp://db:5432, Access service
   # token only). The tunnel carries it encrypted, so no ssl. db.env holds POSTGRES_USER/PASSWORD/DB.
@@ -84,7 +85,10 @@ services:
     # Only on jobs-db, which only web and cloudflared join: umami can't reach it, and it has no internet.
     networks: [jobs-db]
     # 50 connections, as on the old server: web pool + scraper + a build's prerender fit.
-    command: ["postgres", "-c", "shared_buffers=512MB", "-c", "max_connections=50"]
+    # Memory: the cgroup limit counts the page cache, so at 2g the 1.2M-row jobs table (heap
+    # + indexes ~3 GB hot) was read from disk all night and scrape writes hit the 30 s
+    # statement timeout (2026-12-05/06). max_wal_size: fewer forced checkpoints mid-scrape.
+    command: ["postgres", "-c", "shared_buffers=2GB", "-c", "max_wal_size=2GB", "-c", "max_connections=50"]
     volumes:
       - jobs-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -92,8 +96,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-    mem_limit: 2g
-    cpus: 1.0
+    mem_limit: 6g
+    cpus: 2.0
     pids_limit: 256
     security_opt: [no-new-privileges:true]
     logging:
