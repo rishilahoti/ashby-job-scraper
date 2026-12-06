@@ -134,6 +134,8 @@ dbTest('initDb survives a schema statement that runs longer than the pool timeou
     `CREATE OR REPLACE TRIGGER slow_test_sleep BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION slow_test_sleep()`
   );
   try {
+    // initDb skips an unchanged schema; forget the version so it migrates again.
+    await pool.query(`DELETE FROM app_state WHERE key = 'schema_version'`);
     await initDb();
     const { rows } = await pool.query(`SELECT search_tsv IS NOT NULL AS filled FROM jobs WHERE job_id = 'slow-1'`);
     assert.equal(rows[0].filled, true);
