@@ -50,7 +50,7 @@ The frontend, the database and the scraper share one server:
 - **Database** — Postgres 17 runs on the same Oracle ARM server as the frontend (`db` in `deploy/web/docker-compose.yml`), with no published port. The web app reaches it on the compose network; everything else comes in through the Cloudflare Tunnel at `db.whatrunsindia.com`, which only lets through the Access service token `jobs-db` (`cloudflared access tcp` on the client side). Nightly backups: `deploy/db/backup.sh`.
 - **Scraper** — `scraper` in `deploy/web/docker-compose.yml` (capped at one core and 2 GB) runs `node index.js start`, which scrapes immediately on boot then follows `CRON_SCHEDULE` (21:00 UTC daily, so the digest is ready long before the 09:00 IST LinkedIn post). `.github/workflows/build-images.yml` builds the arm64 image and pushes it to GHCR on every push to `main`; this server crontab line picks it up within 15 minutes, recreating the container only when the image changed:
   `*/15 * * * * cd ~/ashby-web && docker compose pull -q scraper && docker compose up -d scraper >/dev/null 2>&1 && docker image prune -f >/dev/null`
-- **One-time data backfills** (e.g. the location canonicalization migration) don't run automatically on startup — they can scan the whole `jobs` table, which shouldn't happen silently on every scraper restart. Run them once per database with `docker compose exec scraper node index.js migrate`.
+- **Re-scoring before a web deploy:** `docker compose exec scraper node index.js migrate` sets up the schema and re-scores jobs if the rules changed, so new columns are filled before the site reads them. The nightly run does the same on its own.
 
 SSL note: the tunnel encrypts database traffic, so the database runs without SSL. `src/store/db.js` and `web/lib/db.ts` still turn SSL on (without CA verification) when a connection string includes `sslmode=require`.
 
@@ -117,7 +117,7 @@ node index.js run   # scrape immediately
 | `node index.js run` | Run a single scrape cycle across all due companies |
 | `node index.js start` | Start the cron-based scheduler |
 | `node index.js report` | Generate a Markdown report from existing data |
-| `node index.js migrate` | Run one-time database backfills that don't run automatically on startup |
+| `node index.js migrate` | Set up the schema and re-score jobs if the rules changed |
 | `node index.js add <slug> [-s source]` | Add a company to the source registry (ashby/lever/greenhouse) |
 | `node index.js discover -s <source> [--dry-run]` | Crawl Common Crawl for new Ashby/Greenhouse companies and verify+add them |
 

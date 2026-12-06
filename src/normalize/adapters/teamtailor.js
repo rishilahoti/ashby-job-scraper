@@ -11,7 +11,7 @@ function formatLocation(jobLocation) {
 // Teamtailor's public feed is a generic JSON Feed (jsonfeed.org) with ATS-specific
 // data tucked into the `_jobposting` schema.org extension — no ATS-specific fields
 // live on the top-level item itself.
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = raw.id;
   if (!jobId) return null;
 
@@ -24,29 +24,19 @@ function normalizeJob(raw, company) {
     ? new Date(jp.datePosted || raw.date_published).toISOString()
     : new Date().toISOString();
 
+  // No pay: schema.org baseSalary is rarely filled in, and its sub-shape varies
+  // across Teamtailor tenants, so it's left unset rather than guessed at.
   return {
     jobId,
-    company,
-    source: 'teamtailor',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
-    department: null,
     employmentType: jp.employmentType || null,
     remote: normalizedLocation.remote,
     description,
     applyUrl: sanitizeUrl(raw.url),
     jobUrl: sanitizeUrl(raw.url),
     publishedAt,
-    scrapedAt: new Date().toISOString(),
-    // schema.org baseSalary is rarely populated in practice — leave unset rather
-    // than guess at its (inconsistently used) sub-shape across Teamtailor tenants.
-    compensationSummary: null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     contentHash: contentHash(raw.title, normalizedLocation.location, description, String(normalizedLocation.remote)),
   };
 }

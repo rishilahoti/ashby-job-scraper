@@ -1,7 +1,6 @@
 const { Pool, Client } = require('pg');
 const config = require('../config');
 const { logger } = require('../utils');
-const { normalizeLocation } = require('../normalize/shared');
 
 let pool = null;
 
@@ -172,8 +171,8 @@ async function migrateSchema(p) {
   `);
 
   // LinkedIn posts the digest queued (src/linkedin): published when post_at
-  // comes, then marked with posted_at or the error. (day, position) is how
-  // schedulePosts claims a UTC day: one set of posts per day (and target, below).
+  // comes, then marked with posted_at or the error. (day, target, position) is
+  // how schedulePosts claims a UTC day: one set of posts per day and target.
   await p.query(`
     CREATE TABLE IF NOT EXISTS linkedin_posts (
       id SERIAL PRIMARY KEY,
@@ -185,13 +184,9 @@ async function migrateSchema(p) {
       post_urn TEXT,
       error TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE (day, position)
+      target TEXT NOT NULL DEFAULT 'profile'
     )
   `);
-
-  // Two targets since the Page got the daily posts: each claims its own day.
-  await p.query(`ALTER TABLE linkedin_posts ADD COLUMN IF NOT EXISTS target TEXT NOT NULL DEFAULT 'profile'`);
-  await p.query(`ALTER TABLE linkedin_posts DROP CONSTRAINT IF EXISTS linkedin_posts_day_position_key`);
   await p.query(`CREATE UNIQUE INDEX IF NOT EXISTS linkedin_posts_day_target_position ON linkedin_posts (day, target, position)`);
 
   // --- one-time migrations for existing deployments ---
@@ -239,12 +234,6 @@ async function migrateSchema(p) {
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_active_published ON jobs (published_at DESC) WHERE is_active = TRUE`);
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_active_score ON jobs (base_score DESC) WHERE is_active = TRUE`);
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_remote ON jobs (remote)`);
-  // Nothing filters on the raw department/team/location columns (0 index scans in a month,
-  // 2026-11), yet every nightly upsert kept these up to date.
-  await p.query(`DROP INDEX IF EXISTS idx_jobs_department, idx_jobs_team, idx_jobs_location, idx_jobs_active_location`);
-  // The feed's location filter matches places now (idx_jobs_active_places), so the
-  // LOWER(TRIM(location)) index it used until 2026-11-28 only cost writes.
-  await p.query(`DROP INDEX IF EXISTS idx_jobs_active_location_lower`);
   // The feed's company filter (web/lib/query.ts) matches LOWER(TRIM(company)); without
   // this, every company page scanned all of jobs (10 s at 660K rows, 2026-11).
   await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_active_company_lower ON jobs (LOWER(TRIM(company))) WHERE is_active = TRUE`);
@@ -327,144 +316,6 @@ async function migrateSchema(p) {
   `);
 }
 
-// One-time backfill for job rows written before the shared location
-// normalizer existed. Not run automatically by initDb(): on a large table
-// this is a real full-table scan, not something that should silently ride
-// along on every scraper boot. Run explicitly via `node index.js migrate`
-// once per database — the schema_migrations marker makes every run after
-// the first a single cheap row lookup.
-async function canonicalizeJobLocations() {
-  const p = getPool();
-
-  await p.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      name TEXT PRIMARY KEY,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  const locationMigration = await p.query(
-    `SELECT 1 FROM schema_migrations WHERE name = 'canonical-job-locations-v4'`
-  );
-  if (locationMigration.rowCount > 0) {
-    logger.info('Job locations already canonicalized — nothing to do');
-    return;
-  }
-
-  // Advisory lock (same pattern as the pipeline's run lock) stops two
-  // concurrent `migrate` runs from racing this backfill. Held on one
-  // dedicated connection so lock and unlock can't land on different pooled
-  // sessions and leak the lock.
-  const client = await p.connect();
-  try {
-    const { rows: lockRows } = await client.query('SELECT pg_try_advisory_lock(20260421) AS locked');
-    if (!lockRows[0].locked) {
-      logger.warn('Location canonicalization already running elsewhere — skipping');
-      return;
-    }
-    try {
-      // Chunked by id, not one SELECT * FROM jobs: bounds memory to one
-      // page and avoids holding a single long transaction over the whole
-      // table. normalizeLocation() is idempotent, so a crash mid-backfill
-      // (marker only inserted at the end) just redoes the scan on the next
-      // `migrate` run rather than corrupting anything.
-      // ponytail: full rescan on restart rather than an id checkpoint —
-      // fine at tens of thousands of rows, revisit if the table grows
-      // enough that redoing the scan gets expensive.
-      let lastId = 0;
-      let totalUpdated = 0;
-      for (;;) {
-        const { rows } = await client.query(
-          'SELECT id, location, remote FROM jobs WHERE id > $1 ORDER BY id LIMIT 1000',
-          [lastId]
-        );
-        if (rows.length === 0) break;
-        lastId = rows[rows.length - 1].id;
-
-        const updates = [];
-        for (const row of rows) {
-          const normalized = normalizeLocation(row.location, row.remote);
-          if (normalized.location !== row.location || normalized.remote !== row.remote) {
-            updates.push([normalized.location, normalized.remote, row.id]);
-          }
-        }
-        if (updates.length > 0) {
-          const values = [];
-          const placeholders = updates.map((update, index) => {
-            const base = index * 3;
-            values.push(...update);
-            return `($${base + 1}, $${base + 2}, $${base + 3})`;
-          });
-          await client.query(
-            `UPDATE jobs AS jobs
-             SET location = updates.location, remote = updates.remote::boolean
-             FROM (VALUES ${placeholders.join(', ')}) AS updates(location, remote, id)
-             WHERE jobs.id = updates.id::integer`,
-            values
-          );
-          totalUpdated += updates.length;
-        }
-        logger.info(`Canonicalizing job locations: scanned up to id ${lastId}, ${totalUpdated} updated so far`);
-      }
-      await client.query(
-        `INSERT INTO schema_migrations (name) VALUES ('canonical-job-locations-v4')`
-      );
-      logger.info(`Canonicalized ${totalUpdated} existing job locations`);
-    } finally {
-      await client.query('SELECT pg_advisory_unlock(20260421)');
-    }
-  } finally {
-    client.release();
-  }
-}
-
-// One-time backfill for job rows written before the trigger split dotted
-// compound words (Node.js, ASP.NET, ...) into separate lexemes — plain
-// jobs_search_tsv() firing on future writes never touches existing rows.
-// Not run automatically by initDb() for the same reason as
-// canonicalizeJobLocations above. Run via `node index.js migrate`.
-async function resplitCompoundSearchTerms() {
-  const p = getPool();
-
-  await p.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      name TEXT PRIMARY KEY,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  const done = await p.query(
-    `SELECT 1 FROM schema_migrations WHERE name = 'compound-word-tsvector-v1'`
-  );
-  if (done.rowCount > 0) {
-    logger.info('Compound search terms already resplit — nothing to do');
-    return;
-  }
-
-  // Ranged by id, not "WHERE <pattern> LIMIT 1000": the pattern isn't
-  // indexed, so paging by match count would re-scan the whole remaining
-  // table on every batch. This touches each row exactly once. Setting the
-  // two vectors NULL re-triggers jobs_search_tsv, which recomputes them with
-  // split_compound_words applied. No advisory lock: that recompute is
-  // idempotent, so an overlapping second run only repeats work.
-  const { rows } = await p.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM jobs');
-  let totalUpdated = 0;
-  for (let lastId = 0; lastId < rows[0].max_id; lastId += 1000) {
-    const { rowCount } = await p.query(
-      `UPDATE jobs SET search_tsv = NULL, title_tsv = NULL
-       WHERE id > $1 AND id <= $2
-         AND (title || ' ' || company || ' ' || coalesce(department, '') || ' '
-              || coalesce(team, '') || ' ' || coalesce(location, '') || ' '
-              || coalesce(description, '')) ~ '[[:alpha:]]\\.[[:alpha:]]'`,
-      [lastId, lastId + 1000]
-    );
-    totalUpdated += rowCount ?? 0;
-    logger.info(`Resplitting compound search terms: scanned up to id ${lastId + 1000}, ${totalUpdated} updated so far`);
-  }
-  await p.query(
-    `INSERT INTO schema_migrations (name) VALUES ('compound-word-tsvector-v1') ON CONFLICT DO NOTHING`
-  );
-  logger.info(`Resplit compound search terms for ${totalUpdated} existing jobs`);
-}
-
 async function closeDb() {
   if (pool) {
     await pool.end();
@@ -472,4 +323,4 @@ async function closeDb() {
   }
 }
 
-module.exports = { getPool, initDb, canonicalizeJobLocations, resplitCompoundSearchTerms, closeDb };
+module.exports = { getPool, initDb, closeDb };

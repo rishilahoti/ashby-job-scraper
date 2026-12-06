@@ -9,7 +9,7 @@ function formatSalary(job) {
   return min && max ? `${currency} ${min}–${max}`.trim() : `${currency} ${min || max}`.trim();
 }
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = raw.shortcode;
   if (!jobId) return null;
 
@@ -25,12 +25,9 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'workable',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department: raw.department || null,
     employmentType: raw.employment_type || null,
     remote: normalizedLocation.remote,
@@ -38,12 +35,10 @@ function normalizeJob(raw, company) {
     applyUrl: sanitizeUrl(raw.application_url || raw.url),
     jobUrl: sanitizeUrl(raw.url || raw.shortlink),
     publishedAt,
-    scrapedAt: new Date().toISOString(),
     compensationSummary: formatSalary(raw),
     compensationMin: raw.salary_from ?? null,
     compensationMax: raw.salary_to ?? null,
     compensationCurrency: raw.salary_currency ?? null,
-    compensationInterval: null,
     contentHash: contentHash(
       raw.title,
       normalizedLocation.location,

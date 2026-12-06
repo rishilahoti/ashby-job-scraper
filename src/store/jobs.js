@@ -224,9 +224,8 @@ async function completeScrapeRun(id, { status, jobsFetched, jobsInserted, jobsUp
 // Stored base_score, matched_keywords and department_group go stale when
 // rules.json or the department groups change:
 // detectChanges only touches jobs whose content is unchanged, never re-scores
-// them. So once per rules version, re-score every active job. Batched by id
-// like canonicalizeJobLocations; the version is saved last, so a crash midway
-// just redoes the pass on the next run.
+// them. So once per rules version, re-score every active job. Batched by id;
+// the version is saved last, so a crash midway just redoes the pass on the next run.
 async function rescoreJobsIfRulesChanged(rules) {
   const pool = getPool();
   const version = crypto.createHash('sha256')

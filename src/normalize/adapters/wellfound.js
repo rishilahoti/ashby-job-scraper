@@ -31,7 +31,7 @@ function jobsFromPage(html) {
 
 const EMPLOYMENT_TYPES = { full_time: 'Full-time', part_time: 'Part-time', contract: 'Contract', internship: 'Internship', cofounder: 'Cofounder' };
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   if (!raw.id) return null;
 
   // The shown location is the first one; the place filter gets them all.
@@ -43,12 +43,9 @@ function normalizeJob(raw, company) {
   return {
     // Prefixed: Wellfound's ids are small numbers that other boards' ids could equal.
     jobId: `wellfound-${raw.id}`,
-    company,
-    source: 'wellfound',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: (raw.locationNames || []).join('; '),
-    team: null,
     department,
     employmentType,
     remote: normalizedLocation.remote,
@@ -57,13 +54,8 @@ function normalizeJob(raw, company) {
     applyUrl: jobUrl,
     jobUrl,
     publishedAt: raw.liveStartAt ? new Date(raw.liveStartAt * 1000).toISOString() : new Date().toISOString(),
-    scrapedAt: new Date().toISOString(),
     // Free text ("$40k – $100k • 0.05% – 0.1%").
     compensationSummary: raw.compensation || null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     contentHash: contentHash(raw.title, normalizedLocation.location, String(normalizedLocation.remote), department, employmentType),
   };
 }

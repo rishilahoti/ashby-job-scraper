@@ -1,19 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { normalizeJob } = require('../src/normalize');
 
 const workable = require('../src/normalize/adapters/workable');
 const recruitee = require('../src/normalize/adapters/recruitee');
-const teamtailor = require('../src/normalize/adapters/teamtailor');
-const pinpoint = require('../src/normalize/adapters/pinpoint');
 const smartrecruiters = require('../src/normalize/adapters/smartrecruiters');
-const workday = require('../src/normalize/adapters/workday');
 const keka = require('../src/normalize/adapters/keka');
 const rippling = require('../src/normalize/adapters/rippling');
 const rules = require('../src/config/rules.json');
 const { computeStoredScore } = require('../src/intelligence/rules-engine');
 
 test('workable.normalizeJob maps a real widget response shape', () => {
-  const job = workable.normalizeJob({
+  const job = normalizeJob('workable', {
     title: 'Controls Automation Engineer',
     shortcode: '98DA245FC8',
     employment_type: 'Full-time',
@@ -36,7 +34,7 @@ test('workable.normalizeJob maps a real widget response shape', () => {
 });
 
 test('workable.normalizeJob returns null when shortcode is missing', () => {
-  assert.equal(workable.normalizeJob({ title: 'No shortcode' }, 'Acme'), null);
+  assert.equal(normalizeJob('workable', { title: 'No shortcode' }, 'Acme'), null);
 });
 
 test('workable.filterRaw keeps published/unstated jobs, drops others', () => {
@@ -45,7 +43,7 @@ test('workable.filterRaw keeps published/unstated jobs, drops others', () => {
 });
 
 test('recruitee.normalizeJob maps a real offers response shape', () => {
-  const job = recruitee.normalizeJob({
+  const job = normalizeJob('recruitee', {
     id: 2751915,
     title: 'Customer Success Manager',
     department: 'Customer Success',
@@ -70,7 +68,7 @@ test('recruitee.normalizeJob maps a real offers response shape', () => {
 });
 
 test('recruitee.normalizeJob returns null when id is missing', () => {
-  assert.equal(recruitee.normalizeJob({ title: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('recruitee', { title: 'No id' }, 'Acme'), null);
 });
 
 test('recruitee.filterRaw drops non-published offers', () => {
@@ -79,7 +77,7 @@ test('recruitee.filterRaw drops non-published offers', () => {
 });
 
 test('teamtailor.normalizeJob maps the JSON Feed + schema.org _jobposting shape', () => {
-  const job = teamtailor.normalizeJob({
+  const job = normalizeJob('teamtailor', {
     id: '3ce2c88b-cbc6-4ae9-8ecb-000466c69037',
     title: 'Group Financial Controller',
     url: 'https://career.teamtailor.com/jobs/8124573-group-financial-controller',
@@ -99,11 +97,11 @@ test('teamtailor.normalizeJob maps the JSON Feed + schema.org _jobposting shape'
 });
 
 test('teamtailor.normalizeJob returns null when id is missing', () => {
-  assert.equal(teamtailor.normalizeJob({ title: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('teamtailor', { title: 'No id' }, 'Acme'), null);
 });
 
 test('pinpoint.normalizeJob maps a real postings.json response shape', () => {
-  const job = pinpoint.normalizeJob({
+  const job = normalizeJob('pinpoint', {
     id: '559663',
     title: 'Founding Legal Counsel',
     location: { city: 'London', name: 'Remote' },
@@ -130,11 +128,11 @@ test('pinpoint.normalizeJob maps a real postings.json response shape', () => {
 });
 
 test('pinpoint.normalizeJob returns null when id is missing', () => {
-  assert.equal(pinpoint.normalizeJob({ title: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('pinpoint', { title: 'No id' }, 'Acme'), null);
 });
 
 test('smartrecruiters.normalizeJob maps a real postings list response shape', () => {
-  const job = smartrecruiters.normalizeJob({
+  const job = normalizeJob('smartrecruiters', {
     id: '744000150404949',
     name: 'Automotive Technician',
     company: { identifier: 'BMWDealerCareers', name: 'BMW Dealer Careers' },
@@ -152,7 +150,7 @@ test('smartrecruiters.normalizeJob maps a real postings list response shape', ()
 });
 
 test('smartrecruiters.normalizeJob returns null when id is missing', () => {
-  assert.equal(smartrecruiters.normalizeJob({ name: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('smartrecruiters', { name: 'No id' }, 'Acme'), null);
 });
 
 test('smartrecruiters.filterRaw keeps only PUBLIC postings', () => {
@@ -161,7 +159,7 @@ test('smartrecruiters.filterRaw keeps only PUBLIC postings', () => {
 });
 
 test('workday.normalizeJob maps a real CXS jobs response shape', () => {
-  const job = workday.normalizeJob({
+  const job = normalizeJob('workday', {
     title: 'Principal Engagement Manager - Paradox',
     externalPath: '/job/USA-IL-Chicago/Principal-Engagement-Manager---Paradox_JR-0109678',
     locationsText: 'USA, IL, Chicago',
@@ -183,7 +181,7 @@ test('workday.normalizeJob maps a real CXS jobs response shape', () => {
 });
 
 test('workday.normalizeJob keeps jobId route-safe for dotted/accented/long titles', () => {
-  const job = workday.normalizeJob({
+  const job = normalizeJob('workday', {
     title: 'x',
     externalPath: '/job/München/Sr.-Staff-Engineer-(Platform)-Distributed-Systems-and-Infrastructure_JR-0123456',
   }, 'Acme');
@@ -192,11 +190,11 @@ test('workday.normalizeJob keeps jobId route-safe for dotted/accented/long title
 });
 
 test('workday.normalizeJob returns null when externalPath is missing', () => {
-  assert.equal(workday.normalizeJob({ title: 'No path' }, 'Acme'), null);
+  assert.equal(normalizeJob('workday', { title: 'No path' }, 'Acme'), null);
 });
 
 test('workday.normalizeJob detects remoteType containing "Remote"', () => {
-  const job = workday.normalizeJob({
+  const job = normalizeJob('workday', {
     title: 'Remote Role',
     externalPath: '/job/Remote/Remote-Role_JR-1',
     remoteType: 'Remote',
@@ -220,7 +218,7 @@ const KEKA_JOB = {
 };
 
 test('keka.normalizeJob maps a live posting', () => {
-  const job = keka.normalizeJob(KEKA_JOB, 'Advantum');
+  const job = normalizeJob('keka', KEKA_JOB, 'Advantum');
   assert.equal(job.jobId, '143633');
   assert.equal(job.source, 'keka');
   assert.equal(job.location, 'Hyderabad');
@@ -237,14 +235,14 @@ test('keka.normalizeJob maps a live posting', () => {
 });
 
 test('keka.normalizeJob leaves pay empty when no maximum is set', () => {
-  const job = keka.normalizeJob({ ...KEKA_JOB, salaryRange: { currency: 'INR', salaryPeriod: 0 }, salaryRangeFormat: '' }, 'Advantum');
+  const job = normalizeJob('keka', { ...KEKA_JOB, salaryRange: { currency: 'INR', salaryPeriod: 0 }, salaryRangeFormat: '' }, 'Advantum');
   assert.equal(job.compensationSummary, null);
   assert.equal(job.compensationMin, null);
   assert.equal(job.compensationInterval, null);
 });
 
 test('keka.normalizeJob handles a posting with no location or job type', () => {
-  const job = keka.normalizeJob({ ...KEKA_JOB, jobLocations: [], jobType: 9 }, 'Advantum');
+  const job = normalizeJob('keka', { ...KEKA_JOB, jobLocations: [], jobType: 9 }, 'Advantum');
   assert.equal(job.location, 'Unknown');
   assert.equal(job.employmentType, null);
 });
@@ -263,14 +261,14 @@ const RIPPLING_ROW = {
 };
 
 test('rippling.normalizeJob maps a board row', () => {
-  const job = rippling.normalizeJob(RIPPLING_ROW, 'Rippling');
+  const job = normalizeJob('rippling', RIPPLING_ROW, 'Rippling');
   assert.equal(job.jobId, RIPPLING_ROW.uuid);
   assert.equal(job.source, 'rippling');
   assert.equal(job.title, 'Account Executive');
   assert.equal(job.department, 'Sales');
   assert.equal(job.remote, true);
   assert.equal(job.jobUrl, RIPPLING_ROW.url);
-  assert.equal(rippling.normalizeJob({ name: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('rippling', { name: 'No id' }, 'Acme'), null);
 });
 
 test('rippling.filterRaw keeps one row per job', () => {
@@ -279,7 +277,6 @@ test('rippling.filterRaw keeps one row per job', () => {
 });
 
 const personio = require('../src/normalize/adapters/personio');
-const breezy = require('../src/normalize/adapters/breezy');
 
 // Trimmed from 1nce.jobs.personio.de/xml: own fields both sides of <jobDescriptions>.
 const personioPosting = (descriptions) => ({
@@ -298,7 +295,7 @@ const personioPosting = (descriptions) => ({
 const PERSONIO_SECTION = '<jobDescription><name>Your team</name><value><![CDATA[<p>IoT &amp; more</p>]]></value></jobDescription>';
 
 test('personio.normalizeJob reads the XML posting', () => {
-  const job = personio.normalizeJob(personioPosting(PERSONIO_SECTION), '1NCE');
+  const job = normalizeJob('personio', personioPosting(PERSONIO_SECTION), '1NCE');
   assert.equal(job.jobId, '2509340');
   assert.equal(job.title, 'Account Manager - Nordics (all)');
   assert.equal(job.department, 'Sales & Marketing');
@@ -307,7 +304,7 @@ test('personio.normalizeJob reads the XML posting', () => {
   assert.equal(job.publishedAt, '2026-01-27T14:46:54.000Z');
   assert.equal(job.jobUrl, 'https://1nce.jobs.personio.de/job/2509340');
   assert.match(job.description, /^Your team\nIoT &amp; more/);
-  assert.equal(personio.normalizeJob({ posting: '<position></position>', slug: 'x' }, 'X'), null);
+  assert.equal(normalizeJob('personio', { posting: '<position></position>', slug: 'x' }, 'X'), null);
 });
 
 test('personio.filterRaw keeps the copy of a posting that has a description', () => {
@@ -318,7 +315,7 @@ test('personio.filterRaw keeps the copy of a posting that has a description', ()
 });
 
 test('breezy.normalizeJob maps a /json position', () => {
-  const job = breezy.normalizeJob({
+  const job = normalizeJob('breezy', {
     id: '853ab5036db4',
     name: 'Data Science Analytics',
     url: 'https://nexthire.breezy.hr/p/853ab5036db4-data-science',
@@ -333,7 +330,7 @@ test('breezy.normalizeJob maps a /json position', () => {
   assert.equal(job.employmentType, 'Full-Time');
   assert.equal(job.description, null);
   assert.equal(job.publishedAt, '2026-09-09T05:07:43.918Z');
-  assert.equal(breezy.normalizeJob({ name: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('breezy', { name: 'No id' }, 'Acme'), null);
 });
 
 const yc = require('../src/normalize/adapters/yc');
@@ -363,7 +360,7 @@ test('yc.jobsFromPage reads the jobs out of the escaped data-page props', () => 
 });
 
 test('yc.normalizeJob maps a YC job posting', () => {
-  const job = yc.normalizeJob(YC_POSTING, 'PostHog');
+  const job = normalizeJob('yc', YC_POSTING, 'PostHog');
   assert.equal(job.jobId, 'yc-122380');
   assert.equal(job.source, 'yc');
   assert.equal(job.location, 'San Francisco');
@@ -374,7 +371,7 @@ test('yc.normalizeJob maps a YC job posting', () => {
   assert.equal(job.description, null);
   const daysAgo = (Date.now() - Date.parse(job.publishedAt)) / 86400000;
   assert.ok(daysAgo > 12.9 && daysAgo < 13.1);
-  assert.equal(yc.normalizeJob({ title: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('yc', { title: 'No id' }, 'Acme'), null);
 });
 
 // Trimmed from wellfound.com/company/fuzehq/jobs: the Apollo cache in __NEXT_DATA__.
@@ -410,7 +407,7 @@ test("wellfound.jobsFromPage reads only the startup's own listings", () => {
 });
 
 test('wellfound.normalizeJob maps a job listing', () => {
-  const job = wellfound.normalizeJob(WELLFOUND_LISTING, 'Fuze');
+  const job = normalizeJob('wellfound', WELLFOUND_LISTING, 'Fuze');
   assert.equal(job.jobId, 'wellfound-2448180');
   assert.equal(job.source, 'wellfound');
   assert.equal(job.location, 'Dubai');
@@ -419,5 +416,5 @@ test('wellfound.normalizeJob maps a job listing', () => {
   assert.equal(job.publishedAt, '2026-10-28T06:42:44.000Z');
   assert.equal(job.jobUrl, 'https://wellfound.com/jobs/2448180-software-engineer');
   assert.equal(job.compensationSummary, '$40k – $100k • 0.05% – 0.1%');
-  assert.equal(wellfound.normalizeJob({ title: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('wellfound', { title: 'No id' }, 'Acme'), null);
 });

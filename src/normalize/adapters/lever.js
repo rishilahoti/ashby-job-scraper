@@ -10,7 +10,7 @@ function formatSalaryRange(salaryRange) {
   return `${currency} ${min || max}`.trim();
 }
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = raw.id;
   if (!jobId) return null;
 
@@ -27,8 +27,6 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'lever',
     title: raw.text || 'Untitled',
     location: normalizedLocation.location,
     // Every location for the place filter, the first one shown.
@@ -41,7 +39,6 @@ function normalizeJob(raw, company) {
     applyUrl: sanitizeUrl(raw.applyUrl || raw.hostedUrl),
     jobUrl: sanitizeUrl(raw.hostedUrl || raw.applyUrl),
     publishedAt,
-    scrapedAt: new Date().toISOString(),
     compensationSummary: formatSalaryRange(raw.salaryRange),
     compensationMin: raw.salaryRange?.min ?? null,
     compensationMax: raw.salaryRange?.max ?? null,

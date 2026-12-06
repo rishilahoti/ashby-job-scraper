@@ -139,4 +139,4 @@ async function postDue(pool) {
   logger.info(`Posted to LinkedIn (${post.target}): ${urn}`);
 }
 
-module.exports = { TOKENS, enabled, postSlots, littleText, schedulePosts, postDue };
+module.exports = { enabled, postSlots, littleText, schedulePosts, postDue };

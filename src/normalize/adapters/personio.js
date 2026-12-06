@@ -19,7 +19,7 @@ function description(xml) {
 }
 
 // raw = { posting: '<position>…</position>', slug } (see fetch/client.js).
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const xml = raw?.posting ?? '';
   // The posting's own fields, minus <jobDescriptions>, whose sections have
   // <name>s of their own.
@@ -38,12 +38,9 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'personio',
     title,
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department,
     employmentType,
     remote: normalizedLocation.remote,
@@ -51,12 +48,6 @@ function normalizeJob(raw, company) {
     applyUrl: url,
     jobUrl: url,
     publishedAt: createdAt ? new Date(createdAt).toISOString() : new Date().toISOString(),
-    scrapedAt: new Date().toISOString(),
-    compensationSummary: null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     contentHash: contentHash(title, normalizedLocation.location, text, employmentType, String(normalizedLocation.remote), department),
   };
 }

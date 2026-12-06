@@ -11,7 +11,7 @@ function printRunSummary(allChanges, scoredJobs) {
     return;
   }
 
-  const byCompany = groupBy(allChanges, c => c.job.company);
+  const byCompany = Object.groupBy(allChanges, c => c.job.company);
 
   for (const [company, changes] of Object.entries(byCompany)) {
     const newCount = changes.filter(c => c.type === EVENT_TYPES.JOB_NEW).length;
@@ -80,16 +80,6 @@ function formatMeta(job) {
     parts.push(job.employmentType || job.employment_type);
   }
   return parts.filter(Boolean).join(' · ');
-}
-
-function groupBy(arr, keyFn) {
-  const map = {};
-  for (const item of arr) {
-    const key = keyFn(item);
-    if (!map[key]) map[key] = [];
-    map[key].push(item);
-  }
-  return map;
 }
 
 module.exports = { printRunSummary };

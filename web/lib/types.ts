@@ -21,8 +21,6 @@ export interface Job {
   compensationInterval: string | null;
   contentHash: string;
   isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface JobWithScore extends Job {
@@ -55,30 +53,3 @@ export interface PaginatedResult<T> {
   page: number;
   totalPages: number;
 }
-
-export type JobRow = {
-  id: number;
-  job_id: string;
-  company: string;
-  source: string;
-  title: string;
-  location: string;
-  team: string | null;
-  department: string | null;
-  employment_type: string | null;
-  remote: boolean;
-  description: string;
-  apply_url: string;
-  job_url: string;
-  published_at: string;
-  scraped_at: string;
-  compensation_summary: string | null;
-  compensation_min: string | null; // NUMERIC column — pg returns as string
-  compensation_max: string | null;
-  compensation_currency: string | null;
-  compensation_interval: string | null;
-  content_hash: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-};

@@ -1,7 +1,7 @@
 const config = require('../config');
 const { logger, delay } = require('../utils');
 const { getEnabledCompaniesWithDb, getDueCompanies } = require('../sources');
-const { fetchJobBoard, FetchError } = require('../fetch');
+const { fetchJobBoard, FetchError } = require('../fetch/client');
 const { normalizeResponse } = require('../normalize');
 // Not in normalize/index.js: the web app's +Add route imports that, and places.js
 // loads a 140 MB gazetteer. +Added jobs get their places on the next scrape.
@@ -10,7 +10,8 @@ const { fetchDetail } = require('../normalize/adapters/workday');
 const store = require('../store');
 const { detectChanges } = require('../diff');
 const intelligence = require('../intelligence');
-const { printRunSummary, generateReport } = require('../notify');
+const { printRunSummary } = require('../notify/cli');
+const { generateReport } = require('../notify/markdown');
 const { runDigest, lastDigestAt } = require('../digest');
 
 const CONCURRENCY = 16;
@@ -123,28 +124,36 @@ async function backfillWorkdayDetails() {
   }
 }
 
-// The digest alone, for the morning retry (scheduler). Skips while a scrape
-// holds the run lock: that run sends it when it ends. Lock and unlock on one
-// client, since an advisory lock belongs to its session.
-async function retryDigest() {
+// Runs fn while holding the run lock, so two scrapes (or a scrape and the
+// digest retry) never overlap; false, without running it, when another holds
+// it. Lock and unlock on one client: an advisory lock belongs to its session,
+// and pool.query could unlock on a different connection and leak it.
+async function withRunLock(fn) {
   const client = await store.getPool().connect();
   let unlocked = false;
   try {
     const { rows } = await client.query('SELECT pg_try_advisory_lock(20260420) AS locked');
     if (!rows[0].locked) {
       unlocked = true;
-      return;
+      return false;
     }
     try {
-      await sendDailyDigest(store.getPool());
+      await fn();
     } finally {
       await client.query('SELECT pg_advisory_unlock(20260420)');
       unlocked = true;
     }
+    return true;
   } finally {
     // A client that may still hold the lock is closed, which frees it.
     client.release(!unlocked);
   }
+}
+
+// The digest alone, for the morning retry (scheduler). Skips while a scrape
+// holds the run lock: that run sends it when it ends.
+async function retryDigest() {
+  await withRunLock(() => sendDailyDigest(store.getPool()));
 }
 
 async function runPipeline() {
@@ -167,18 +176,13 @@ async function runPipeline() {
   }
 
   const pool = store.getPool();
-
-  // Advisory lock: prevent two pipeline processes running concurrently against the same DB.
-  // Held on one client for the whole run: the lock belongs to its session, and
-  // pool.query could unlock on a different connection and leak it.
-  const lockClient = await pool.connect();
-  const { rows: lockRows } = await lockClient.query('SELECT pg_try_advisory_lock(20260420) AS locked');
-  if (!lockRows[0].locked) {
-    lockClient.release();
+  if (!(await withRunLock(() => scrapeAll(pool, startTime)))) {
     logger.warn('Another pipeline run is already in progress — skipping this run');
-    return;
   }
+}
 
+// One run's work, under the run lock.
+async function scrapeAll(pool, startTime) {
   try {
     // Best effort, like the digest: a failed pass must not cost the scrape.
     // The rules version is saved only after a full pass, so the next run retries.
@@ -244,13 +248,6 @@ async function runPipeline() {
   } finally {
     // Here so that nothing failing above (the cleanup, say) costs the digest.
     await sendDailyDigest(pool);
-    let unlocked = false;
-    try {
-      await lockClient.query('SELECT pg_advisory_unlock(20260420)');
-      unlocked = true;
-    } finally {
-      lockClient.release(!unlocked); // closing it frees a lock the unlock missed
-    }
   }
 }
 

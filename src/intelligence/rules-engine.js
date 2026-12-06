@@ -123,33 +123,15 @@ function scoreKeywords(job, rules) {
   return { total, matched };
 }
 
-function scoreLocation(job, rules) {
-  if (!rules.locations || !rules.locations.length) return { boost: 0, match: null };
-
-  const jobLocation = (job.location || '').toLowerCase();
-  for (const loc of rules.locations) {
-    if (matchesWord(jobLocation, loc)) {
-      return { boost: rules.locationBoost || 5, match: loc };
-    }
-  }
-  return { boost: 0, match: null };
+// The first of `terms` in `text`, and `boost` for it (rules' locations, departments).
+function termBoost(text, terms, boost) {
+  const match = (terms || []).find((term) => matchesWord((text || '').toLowerCase(), term));
+  return match ? { boost, match } : { boost: 0, match: null };
 }
 
 function scoreRemote(job, rules) {
   if (rules.remoteBoost && job.remote) return rules.remoteBoost;
   return 0;
-}
-
-function scoreDepartment(job, rules) {
-  if (!rules.departments || !rules.departments.length) return { boost: 0, match: null };
-
-  const dept = (job.department || '').toLowerCase();
-  for (const d of rules.departments) {
-    if (matchesWord(dept, d)) {
-      return { boost: rules.departmentBoost || 3, match: d };
-    }
-  }
-  return { boost: 0, match: null };
 }
 
 function scoreFreshness(job, rules) {
@@ -164,26 +146,26 @@ function scoreFreshness(job, rules) {
   return { boost: 0, hoursAgo };
 }
 
-function computeScore(job, rules) {
+// Score minus the time-decaying freshness boost, with its parts.
+function baseScoreParts(job, rules) {
   const keywords = scoreKeywords(job, rules);
-  const location = scoreLocation(job, rules);
+  const location = termBoost(job.location, rules.locations, rules.locationBoost || 5);
   const remote = scoreRemote(job, rules);
-  const department = scoreDepartment(job, rules);
-  const freshness = scoreFreshness(job, rules);
-
-  const score = keywords.total + location.boost + remote + department.boost + freshness.boost;
-
-  return { score, keywords, location, remote, department, freshness };
+  const department = termBoost(job.department, rules.departments, rules.departmentBoost || 3);
+  const baseScore = keywords.total + location.boost + remote + department.boost;
+  return { baseScore, keywords, location, remote, department };
 }
 
-// Score minus the time-decaying freshness boost — safe to persist, since the
-// freshness part is cheap to recompute inline from published_at at query time.
+function computeScore(job, rules) {
+  const { baseScore, ...parts } = baseScoreParts(job, rules);
+  const freshness = scoreFreshness(job, rules);
+  return { score: baseScore + freshness.boost, ...parts, freshness };
+}
+
+// The base score is safe to persist: the freshness part is cheap to recompute
+// inline from published_at at query time.
 function computeStoredScore(job, rules) {
-  const keywords = scoreKeywords(job, rules);
-  const location = scoreLocation(job, rules);
-  const remote = scoreRemote(job, rules);
-  const department = scoreDepartment(job, rules);
-  const baseScore = keywords.total + location.boost + remote + department.boost;
+  const { baseScore, keywords } = baseScoreParts(job, rules);
   return { baseScore, matchedKeywords: jobTags(job, rules, keywords.matched), minYears: minYears(job) };
 }
 

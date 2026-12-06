@@ -5,8 +5,8 @@ const http = require('node:http');
 const config = require('../src/config');
 const { fetchJobBoard, FetchError } = require('../src/fetch/client');
 
-// Tests hit a local server instead of the real ATS APIs — swap the configured
-// baseUrl for the duration of each test, restore after.
+// Tests hit a local server instead of the real ATS APIs — fetch is pointed at
+// it for the duration of each test, restored after.
 async function withServer(handler, run) {
   const server = http.createServer(handler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -19,12 +19,12 @@ async function withServer(handler, run) {
 }
 
 async function withAshbyBaseUrl(baseUrl, run) {
-  const original = config.fetch.sources.ashby.baseUrl;
-  config.fetch.sources.ashby.baseUrl = baseUrl;
+  const originalFetch = global.fetch;
+  global.fetch = (url, options) => originalFetch(String(url).replace('https://api.ashbyhq.com/posting-api/job-board', baseUrl), options);
   try {
     await run();
   } finally {
-    config.fetch.sources.ashby.baseUrl = original;
+    global.fetch = originalFetch;
   }
 }
 

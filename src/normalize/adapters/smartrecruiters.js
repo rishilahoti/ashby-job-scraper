@@ -22,12 +22,9 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'smartrecruiters',
     title: raw.name || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department,
     employmentType,
     remote: normalizedLocation.remote,
@@ -35,12 +32,6 @@ function normalizeJob(raw, company) {
     applyUrl: `https://jobs.smartrecruiters.com/${identifier}/${jobId}`,
     jobUrl: `https://jobs.smartrecruiters.com/${identifier}/${jobId}`,
     publishedAt,
-    scrapedAt: new Date().toISOString(),
-    compensationSummary: null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     contentHash: contentHash(raw.name, normalizedLocation.location, employmentType, String(normalizedLocation.remote), department),
   };
 }
