@@ -6,7 +6,7 @@ import { GitHubStarBadge } from "@/components/GitHubBadge";
 import { PROVIDER_NAMES } from "@/lib/providers";
 import styles from "./home.module.css";
 
-const providerList = `${PROVIDER_NAMES.slice(0, -1).join(", ")}, and ${PROVIDER_NAMES[PROVIDER_NAMES.length - 1]}`;
+const providerList = new Intl.ListFormat("en", { type: "conjunction" }).format(PROVIDER_NAMES);
 
 // Same as the feed page: hourly, and CACHE_REVALIDATE must not be lower.
 export const revalidate = 3600;

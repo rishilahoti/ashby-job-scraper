@@ -19,38 +19,9 @@ export function getDbPool(): Pool {
   return pool;
 }
 
-function isConnectionFailure(err: unknown): boolean {
-  const msg = (err as Error)?.message || "";
-  return (
-    msg.includes("timeout") ||
-    msg.includes("ECONNREFUSED") ||
-    msg.includes("ECONNRESET") ||
-    msg.includes("Connection terminated") ||
-    msg.includes("too many clients") || // the 50-connection Postgres is briefly full
-    msg.includes("compute time") // Neon free-tier quota exhausted
-  );
-}
-
-// Retries transient connection failures (Neon cold-start / quota blips) —
-// not a query retry, `isConnectionFailure` re-throws real query errors immediately.
-export async function query<T extends QueryResultRow = QueryResultRow>(
+export function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   params?: (string | number | boolean | null | string[])[]
 ): Promise<{ rows: T[]; rowCount: number | null }> {
-  const maxRetries = 2;
-  let lastErr: unknown;
-
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await getDbPool().query<T>(text, params);
-    } catch (err) {
-      lastErr = err;
-      if (!isConnectionFailure(err)) throw err;
-      if (attempt < maxRetries) {
-        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
-      }
-    }
-  }
-
-  throw lastErr;
+  return getDbPool().query<T>(text, params);
 }

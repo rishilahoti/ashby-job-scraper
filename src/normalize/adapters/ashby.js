@@ -12,7 +12,7 @@ function extractJobId(jobUrl) {
   }
 }
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = extractJobId(raw.jobUrl);
   if (!jobId) return null;
 
@@ -44,8 +44,6 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'ashby',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     // Every location for the place filter, the first one shown.
@@ -58,7 +56,6 @@ function normalizeJob(raw, company) {
     applyUrl: sanitizeUrl(raw.applyUrl),
     jobUrl: sanitizeUrl(raw.jobUrl),
     publishedAt,
-    scrapedAt: new Date().toISOString(),
     compensationSummary,
     compensationMin,
     compensationMax,

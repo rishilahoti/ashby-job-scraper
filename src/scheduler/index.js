@@ -40,4 +40,4 @@ function startScheduler() {
   return task;
 }
 
-module.exports = { startScheduler, runPipeline };
+module.exports = { startScheduler };

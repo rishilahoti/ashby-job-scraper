@@ -24,7 +24,7 @@ function formatSalary(salary) {
   return salary.period ? `${range} / ${salary.period}` : range;
 }
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = raw.id != null ? String(raw.id) : null;
   if (!jobId) return null;
 
@@ -39,12 +39,9 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'recruitee',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department: raw.department || null,
     employmentType: raw.employment_type_code || null,
     remote: normalizedLocation.remote,
@@ -52,7 +49,6 @@ function normalizeJob(raw, company) {
     applyUrl: sanitizeUrl(raw.careers_apply_url),
     jobUrl: sanitizeUrl(raw.careers_url),
     publishedAt,
-    scrapedAt: new Date().toISOString(),
     compensationSummary: formatSalary(raw.salary),
     compensationMin: raw.salary?.min ?? null,
     compensationMax: raw.salary?.max ?? null,

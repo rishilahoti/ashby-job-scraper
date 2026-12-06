@@ -45,4 +45,4 @@ function filterAndRank(jobs) {
   return { all: scored, filtered: aboveThreshold };
 }
 
-module.exports = { scoreJob, filterAndRank };
+module.exports = { filterAndRank };

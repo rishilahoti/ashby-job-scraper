@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
 // Reuses the scraper's own adapters (single source of truth for normalize logic —
 // see src/normalize/adapters/*.js) instead of a second, hand-kept-in-sync copy here.
-import { ADAPTERS } from "../../../../src/normalize";
-import { fetchHttp2 } from "../../../../src/utils/http2";
+import { ADAPTERS, normalizeJob } from "../../../../src/normalize";
+// The scraper's own fetch layer, with one try and a 15 s timeout: this route is public.
+import { fetchJobBoard, FetchError } from "../../../../src/fetch/client";
 // Same shared scoring core src/store/jobs.js's upsertJob uses — without this,
 // jobs added here got base_score 0 and no matched_keywords until their content
 // next changed and the scraper's own upsertJob happened to recompute them.
@@ -13,39 +14,12 @@ import rules from "../../../../src/config/rules.json";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 import { readJson } from "@/lib/read-json";
 import { PROVIDER_NAMES, matchBoardUrl } from "@/lib/providers";
+import type { Job } from "@/lib/types";
 
 type Source = keyof typeof ADAPTERS;
 const SOURCES = Object.keys(ADAPTERS) as Source[];
 
-interface NormalizedJob {
-  jobId: string;
-  company: string;
-  source: Source;
-  title: string;
-  location: string;
-  team: string | null;
-  department: string | null;
-  employmentType: string | null;
-  remote: boolean;
-  description: string;
-  applyUrl: string;
-  jobUrl: string;
-  publishedAt: string;
-  scrapedAt: string;
-  compensationSummary: string | null;
-  compensationMin: number | null;
-  compensationMax: number | null;
-  compensationCurrency: string | null;
-  compensationInterval: string | null;
-  contentHash: string;
-}
-
-const HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-  Accept: "application/json",
-  "Accept-Language": "en-US,en;q=0.9",
-};
+type NormalizedJob = Omit<Job, "id" | "isActive"> & { minYears?: number | null };
 
 // SmartRecruiters/Workday identifiers are case-sensitive (e.g. "BMWDealerCareers",
 // "NVIDIAExternalCareerSite") — every other source's slug is lowercase-insensitive,
@@ -75,180 +49,7 @@ function extractSlugAndSource(
   return null;
 }
 
-type FetchResult =
-  | { ok: true; jobs: unknown[]; companyName: string | null }
-  | { ok: false; status: number };
-
-// One try with a 15s timeout, not src/fetch's fetchJobBoard (up to 3 tries,
-// 30s each): this route is public. `pick` returns the board's postings array and, where
-// its API has one, the company's display name.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function fetchJson(url: string, pick: (data: any) => [jobs: unknown, name?: string]): Promise<FetchResult> {
-  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(15000) });
-  if (!res.ok) return { ok: false, status: res.status };
-  const [jobs, name] = pick((await res.json()) ?? {});
-  if (!Array.isArray(jobs)) return { ok: false, status: 502 };
-  return { ok: true, jobs, companyName: name || null };
-}
-
-const WORKDAY_PAGE_SIZE = 20; // API-enforced max per page (HTTP 400 above it)
-// ponytail: caps every Workday board at 200 jobs (10 requests) per add/re-scrape so
-// one mega-employer can't blow up a single request — same ceiling as src/fetch/client.js.
-const WORKDAY_MAX_PAGES = 10;
-
-async function fetchWorkday(slug: string): Promise<FetchResult> {
-  const [tenant, wdHost, site] = slug.split("/");
-  if (!tenant || !wdHost || !site) return { ok: false, status: 400 };
-
-  const boardUrl = `https://${tenant}.${wdHost}.myworkdayjobs.com/${site}`;
-  const apiUrl = `https://${tenant}.${wdHost}.myworkdayjobs.com/wday/cxs/${tenant}/${site}/jobs`;
-
-  const jobs: Record<string, unknown>[] = [];
-  for (let page = 0; page < WORKDAY_MAX_PAGES; page++) {
-    // HTTP/2: Workday's Cloudflare 429s every HTTP/1.1 request from Node (see src/utils/http2.js).
-    const res = await fetchHttp2(apiUrl, {
-      method: "POST",
-      headers: { ...HEADERS, "Content-Type": "application/json" },
-      body: JSON.stringify({ appliedFacets: {}, limit: WORKDAY_PAGE_SIZE, offset: page * WORKDAY_PAGE_SIZE, searchText: "" }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!res.ok) return { ok: false, status: res.status };
-    const data = await res.json();
-    if (!data || !Array.isArray(data.jobPostings)) return { ok: false, status: 502 };
-    // Each posting only carries a relative externalPath — bake in the board's
-    // base URL here so the adapter can build an absolute apply/job URL.
-    for (const job of data.jobPostings) jobs.push({ ...job, _boardUrl: boardUrl });
-    // `total` is unreliable across stateless requests (observed dropping to 0 on
-    // the 2nd+ page) — a short page is the only trustworthy "no more pages" signal.
-    if (data.jobPostings.length < WORKDAY_PAGE_SIZE) break;
-  }
-
-  // The CXS jobs endpoint has no company display-name field — fall back to the
-  // tenant subdomain (e.g. "nvidia" -> "Nvidia") rather than the full compound
-  // slug, which is what the generic slug-based fallback below would otherwise show.
-  const companyName = tenant.charAt(0).toUpperCase() + tenant.slice(1);
-  return { ok: true, jobs, companyName };
-}
-
-// Keka's careers page is an HTML shell; its jobs come from a JSON endpoint
-// keyed by the organization's id, which only appears in that page.
-async function fetchKeka(slug: string): Promise<FetchResult> {
-  const boardUrl = `https://${slug}.keka.com/careers/`;
-  const page = await fetch(boardUrl, { headers: { ...HEADERS, Accept: "text/html" }, signal: AbortSignal.timeout(15000) });
-  if (!page.ok) return { ok: false, status: page.status };
-  const orgId = (await page.text()).match(/\/ats\/documents\/([0-9a-f-]{36})\//i)?.[1];
-  if (!orgId) return { ok: false, status: 404 };
-  const res = await fetch(`${boardUrl}api/embedjobs/default/active/${orgId}`, {
-    headers: HEADERS,
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) return { ok: false, status: res.status };
-  const data = await res.json();
-  if (!Array.isArray(data)) return { ok: false, status: 502 };
-  // Postings carry only an id; the adapter builds their URLs from this.
-  return { ok: true, jobs: data.map((job) => ({ ...job, _boardUrl: boardUrl })), companyName: null };
-}
-
-// Personio's feed is XML; each <position> stays a string for the adapter. The scraper's
-// English-feed fallback (src/fetch/client.js) isn't repeated here: the next scrape fills
-// in any blank description, since the text changes the job's hash.
-async function fetchPersonio(slug: string): Promise<FetchResult> {
-  const res = await fetch(`https://${slug}.jobs.personio.de/xml`, { headers: HEADERS, signal: AbortSignal.timeout(15000) });
-  if (!res.ok) return { ok: false, status: res.status };
-  const xml = await res.text();
-  if (!xml.includes("<workzag-jobs")) return { ok: false, status: 404 };
-  const postings = xml.match(/<position>[\s\S]*?<\/position>/g) ?? [];
-  return { ok: true, jobs: postings.map((posting) => ({ posting, slug })), companyName: null };
-}
-
-// YC and Wellfound are pages, not APIs: the scraper's adapter reads the jobs out
-// of the HTML, so both places parse it the same way.
-async function fetchPage(url: string, jobsFromPage: (html: string) => unknown[] | null): Promise<FetchResult> {
-  const res = await fetch(url, { headers: { ...HEADERS, Accept: "text/html" }, signal: AbortSignal.timeout(15000) });
-  if (!res.ok) return { ok: false, status: res.status };
-  const jobs = jobsFromPage(await res.text());
-  if (!jobs) return { ok: false, status: 502 };
-  const name = (jobs[0] as { companyName?: unknown } | undefined)?.companyName;
-  return { ok: true, jobs, companyName: typeof name === "string" ? name : null };
-}
-
-const SOURCE_CONFIG: Record<
-  Source,
-  {
-    fetch: (slug: string) => Promise<FetchResult>;
-    boardUrl: (slug: string) => string;
-  }
-> = {
-  ashby: {
-    // Unlisted/draft jobs are filtered centrally by ADAPTERS.ashby.filterRaw below.
-    fetch: (slug) =>
-      fetchJson(`https://api.ashbyhq.com/posting-api/job-board/${slug}?includeCompensation=true`, (d) => [d.jobs, d.jobBoard?.title]),
-    boardUrl: (slug) => `https://jobs.ashbyhq.com/${slug}`,
-  },
-  lever: {
-    fetch: (slug) => fetchJson(`https://api.lever.co/v0/postings/${slug}?mode=json`, (d) => [d]),
-    boardUrl: (slug) => `https://jobs.lever.co/${slug}`,
-  },
-  greenhouse: {
-    fetch: (slug) =>
-      fetchJson(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`, (d) => [d.jobs, d.jobs?.[0]?.company_name]),
-    boardUrl: (slug) => `https://job-boards.greenhouse.io/${slug}`,
-  },
-  workable: {
-    fetch: (slug) => fetchJson(`https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`, (d) => [d.jobs, d.name]),
-    boardUrl: (slug) => `https://apply.workable.com/${slug}`,
-  },
-  recruitee: {
-    fetch: (slug) => fetchJson(`https://${slug}.recruitee.com/api/offers/`, (d) => [d.offers, d.offers?.[0]?.company_name]),
-    boardUrl: (slug) => `https://${slug}.recruitee.com`,
-  },
-  teamtailor: {
-    fetch: (slug) => fetchJson(`https://${slug}.teamtailor.com/jobs.json`, (d) => [d.items, d.title]),
-    boardUrl: (slug) => `https://${slug}.teamtailor.com`,
-  },
-  pinpoint: {
-    fetch: (slug) => fetchJson(`https://${slug}.pinpointhq.com/postings.json`, (d) => [d.data]),
-    boardUrl: (slug) => `https://${slug}.pinpointhq.com`,
-  },
-  smartrecruiters: {
-    fetch: (slug) =>
-      fetchJson(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100`, (d) => [d.content, d.content?.[0]?.company?.name]),
-    boardUrl: (slug) => `https://jobs.smartrecruiters.com/${slug}`,
-  },
-  workday: {
-    fetch: fetchWorkday,
-    boardUrl: (slug) => {
-      const [tenant, wdHost, site] = slug.split("/");
-      return `https://${tenant}.${wdHost}.myworkdayjobs.com/${site}`;
-    },
-  },
-  keka: {
-    fetch: fetchKeka,
-    boardUrl: (slug) => `https://${slug}.keka.com/careers/`,
-  },
-  rippling: {
-    fetch: (slug) => fetchJson(`https://api.rippling.com/platform/api/ats/v1/board/${slug}/jobs`, (d) => [d]),
-    boardUrl: (slug) => `https://ats.rippling.com/${slug}/jobs`,
-  },
-  personio: {
-    fetch: fetchPersonio,
-    boardUrl: (slug) => `https://${slug}.jobs.personio.de`,
-  },
-  breezy: {
-    fetch: (slug) => fetchJson(`https://${slug}.breezy.hr/json`, (d) => [d, d?.[0]?.company?.name]),
-    boardUrl: (slug) => `https://${slug}.breezy.hr`,
-  },
-  yc: {
-    fetch: (slug) => fetchPage(`https://www.ycombinator.com/companies/${slug}/jobs`, ADAPTERS.yc.jobsFromPage),
-    boardUrl: (slug) => `https://www.ycombinator.com/companies/${slug}/jobs`,
-  },
-  wellfound: {
-    fetch: (slug) => fetchPage(`https://wellfound.com/company/${slug}/jobs`, ADAPTERS.wellfound.jobsFromPage),
-    boardUrl: (slug) => `https://wellfound.com/company/${slug}/jobs`,
-  },
-};
-
-// Unauthenticated and, per job board, does up to WORKDAY_MAX_PAGES fetches
+// Unauthenticated and, per job board, does up to 10 fetches (Workday's pages)
 // plus one upsert query per job against a 3-connection pool — an IP looping
 // this endpoint against big boards can tie up the pool for everyone else.
 const IP_MAX_REQUESTS = 5;
@@ -274,7 +75,6 @@ export async function POST(request: NextRequest) {
       );
     }
     const { slug, source } = parsed;
-    const sourceConfig = SOURCE_CONFIG[source];
 
     const existingBySlug = await query(
       `SELECT id, name, slug
@@ -285,26 +85,20 @@ export async function POST(request: NextRequest) {
       [slug, source]
     );
     const existingRow = existingBySlug.rows[0];
-    const alreadyExists = !!existingRow;
 
-    const result = await sourceConfig.fetch(slug);
-    if (!result.ok) {
-      if (result.status === 404) {
-        return NextResponse.json(
-          {
-            error: `No ${source} job board found for "${slug}". Double-check the URL at ${sourceConfig.boardUrl(slug)}`,
-          },
-          { status: 404 }
-        );
+    let result: { jobs: unknown[]; name: string | null };
+    try {
+      result = await fetchJobBoard(slug, source, { maxRetries: 1, timeoutMs: 15000 });
+    } catch (err) {
+      if (!(err instanceof FetchError)) throw err;
+      if (err.statusCode === 404) {
+        return NextResponse.json({ error: `No ${source} job board found for "${slug}". Double-check the URL.` }, { status: 404 });
       }
-      return NextResponse.json(
-        { error: `${source} API returned ${result.status}` },
-        { status: 502 }
-      );
+      const got = err.statusCode >= 400 ? `HTTP ${err.statusCode}` : "no usable response";
+      return NextResponse.json({ error: `${source} board returned ${got}` }, { status: 502 });
     }
 
-    const companyName = result.companyName || slug.charAt(0).toUpperCase() + slug.slice(1);
-    const canonicalName = existingRow?.name ?? companyName;
+    const canonicalName: string = existingRow?.name ?? (result.name || slug.charAt(0).toUpperCase() + slug.slice(1));
 
     if (existingRow) {
       await query("UPDATE companies SET last_scraped_at = NOW() WHERE id = $1", [existingRow.id]);
@@ -317,13 +111,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const companyNameForJobs = existingRow?.name ?? canonicalName;
-
     // Keyed by jobId: a multi-row upsert can't touch the same row twice.
     const byId = new Map<string, NormalizedJob>();
     const adapter = ADAPTERS[source];
     for (const raw of "filterRaw" in adapter ? adapter.filterRaw(result.jobs) : result.jobs) {
-      const job = adapter.normalizeJob(raw, companyNameForJobs) as NormalizedJob | null;
+      const job = normalizeJob(source, raw, canonicalName) as NormalizedJob | null;
       if (!job) continue;
       // Rippling, Breezy, YC and Wellfound list jobs without descriptions; the scraper fetches them per
       // job (src/diff/index.js). This suffix, the same one it uses, makes it try these.
@@ -337,7 +129,7 @@ export async function POST(request: NextRequest) {
     // detectChanges — RETURNING would only see the just-written hash.
     const { rows: existing } = await query<{ job_id: string; content_hash: string | null }>(
       `SELECT job_id, content_hash FROM jobs WHERE company = $1`,
-      [companyNameForJobs]
+      [canonicalName]
     );
     const oldHash = new Map(existing.map((r) => [r.job_id, r.content_hash]));
     let inserted = 0;
@@ -414,7 +206,7 @@ export async function POST(request: NextRequest) {
                                     THEN jobs.min_years ELSE EXCLUDED.min_years END,
            board             = EXCLUDED.board,
            updated_at        = NOW()`,
-        [JSON.stringify(payload), companyNameForJobs, source, slug.toLowerCase()]
+        [JSON.stringify(payload), canonicalName, source, slug.toLowerCase()]
       );
     }
 
@@ -428,17 +220,17 @@ export async function POST(request: NextRequest) {
         `UPDATE jobs SET is_active = FALSE, updated_at = NOW()
          WHERE company = $1 AND source = $2 AND (board = $4 OR board IS NULL) AND is_active = TRUE
            AND job_id != ALL($3::text[])`,
-        [companyNameForJobs, source, seenJobIds, slug.toLowerCase()]
+        [canonicalName, source, seenJobIds, slug.toLowerCase()]
       );
       removed = rowCount ?? 0;
     }
 
     return NextResponse.json({
       success: true,
-      company: companyNameForJobs,
+      company: canonicalName,
       slug,
       source,
-      alreadyExisted: alreadyExists,
+      alreadyExisted: !!existingRow,
       jobs: { total, inserted, updated, unchanged, removed },
     });
   } catch (err) {

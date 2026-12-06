@@ -1,36 +1,16 @@
-// Latest nodemailer (patches known CVEs), not next-auth's declared peer range
-// (^7||^8) — safe to override because next-auth's own Email provider (the only
-// thing that actually depends on that range) is never used here; we only call
-// nodemailer directly, ourselves, for the custom email-OTP flow below.
-import nodemailer from "nodemailer";
+// The digest's SMTP connection (same EMAIL_SERVER_* env vars).
+import { smtpTransport } from "../../src/utils/smtp.js";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://ashbyhq-scraper.vercel.app";
 
-// Plain SMTP — works with a Gmail account + App Password (no new third-party
-// signup needed) or any other SMTP provider (e.g. Resend's SMTP relay) by
-// just changing these env vars, no code change.
-function getTransport() {
-  const host = process.env.EMAIL_SERVER_HOST;
-  const port = Number(process.env.EMAIL_SERVER_PORT || 587);
-  const user = process.env.EMAIL_SERVER_USER;
-  const pass = process.env.EMAIL_SERVER_PASSWORD;
-  if (!host || !user || !pass) {
-    throw new Error(
-      "Email OTP is not configured — set EMAIL_SERVER_HOST, EMAIL_SERVER_USER, and EMAIL_SERVER_PASSWORD."
-    );
-  }
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-  });
-}
-
 // Throws on failure; callers that must not fail catch it themselves.
 async function send(to: string, message: { subject: string; text: string; html: string }): Promise<void> {
+  const transport = smtpTransport();
+  if (!transport) {
+    throw new Error("Email is not configured — set EMAIL_SERVER_HOST, EMAIL_SERVER_USER, and EMAIL_SERVER_PASSWORD.");
+  }
   const from = process.env.EMAIL_FROM || process.env.EMAIL_SERVER_USER;
-  await getTransport().sendMail({ from: `Ashby Jobs <${from}>`, to, ...message });
+  await transport.sendMail({ from: `Ashby Jobs <${from}>`, to, ...message });
 }
 
 export async function sendOtpEmail(to: string, code: string): Promise<void> {
@@ -79,25 +59,17 @@ export async function sendWelcomeEmail(to: string, name: string | null): Promise
   }
 }
 
-export async function notifyAdminOfSurveyResponse(score: number, total: number, email: string | null): Promise<void> {
+// Best effort: a mail problem never fails the request that triggered it.
+async function notifyAdmin(subject: string, text: string): Promise<void> {
   try {
-    const admin = process.env.SIGNUP_NOTIFY_EMAIL || "rishilahoti99@gmail.com";
-    const text = `${email ?? "Someone not signed in"} answered the pay survey: ${score}/5 (response ${total} of 100).`;
-    await send(admin, { subject: `Survey: ${score}/5`, text, html: `<p>${text}</p>` });
+    await send(process.env.SIGNUP_NOTIFY_EMAIL || "rishilahoti99@gmail.com", { subject, text, html: `<p>${text}</p>` });
   } catch (err) {
-    console.error("notifyAdminOfSurveyResponse failed", err);
+    console.error(`Admin notification "${subject}" failed`, err);
   }
 }
 
-export async function notifyAdminOfNewSignup(email: string): Promise<void> {
-  try {
-    const admin = process.env.SIGNUP_NOTIFY_EMAIL || "rishilahoti99@gmail.com";
-    await send(admin, {
-      subject: `New signup: ${email}`,
-      text: `${email} just signed up for Ashby Jobs.`,
-      html: `<p>${email} just signed up for Ashby Jobs.</p>`,
-    });
-  } catch (err) {
-    console.error("notifyAdminOfNewSignup failed", err);
-  }
-}
+export const notifyAdminOfSurveyResponse = (score: number, total: number, email: string | null) =>
+  notifyAdmin(`Survey: ${score}/5`, `${email ?? "Someone not signed in"} answered the pay survey: ${score}/5 (response ${total} of 100).`);
+
+export const notifyAdminOfNewSignup = (email: string) =>
+  notifyAdmin(`New signup: ${email}`, `${email} just signed up for Ashby Jobs.`);

@@ -4,7 +4,7 @@ const { sanitizeUrl, sanitizeDescription, normalizeLocation, fetchText } = requi
 // Rippling's public board list has no description or posted date; each job
 // only has its own detail endpoint for those (one request per job, so the diff
 // calls fetchDescription for new jobs only).
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = raw.uuid ? String(raw.uuid) : null;
   if (!jobId) return null;
 
@@ -13,25 +13,15 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'rippling',
     title: raw.name || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department,
-    employmentType: null,
     remote: normalizedLocation.remote,
     description: null,
     applyUrl: sanitizeUrl(raw.url),
     jobUrl: sanitizeUrl(raw.url),
     publishedAt: new Date().toISOString(),
-    scrapedAt: new Date().toISOString(),
-    compensationSummary: null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     contentHash: contentHash(raw.name, normalizedLocation.location, String(normalizedLocation.remote), department),
   };
 }

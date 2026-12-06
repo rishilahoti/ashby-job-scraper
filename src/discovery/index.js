@@ -1,5 +1,5 @@
 const { logger, delay } = require('../utils');
-const { fetchJobBoard } = require('../fetch');
+const { fetchJobBoard } = require('../fetch/client');
 const { fetchText } = require('../normalize/shared');
 const fs = require('fs');
 const { loadRegistry, isValidSlug, SUPPORTED_SOURCES } = require('../sources');

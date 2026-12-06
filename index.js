@@ -28,7 +28,8 @@ program
   .command('start')
   .description('Start the cron-based scheduler')
   .action(async () => {
-    const { startScheduler, runPipeline } = require('./src/scheduler');
+    const { startScheduler } = require('./src/scheduler');
+    const { runPipeline } = require('./src/scheduler/pipeline');
     logger.info('Running initial scrape before starting scheduler...');
     try {
       // Runs on every container restart (each new image the update cron pulls), so it
@@ -46,7 +47,7 @@ program
   .action(async () => {
     const store = require('./src/store');
     const intelligence = require('./src/intelligence');
-    const { generateReportFromDb } = require('./src/notify');
+    const { generateReportFromDb } = require('./src/notify/markdown');
     try {
       await store.initDb();
       const reportPath = await generateReportFromDb(store, intelligence);
@@ -81,13 +82,11 @@ program
 
 program
   .command('migrate')
-  .description('Run one-time database backfills that don\'t run automatically on startup (currently: canonicalize existing job locations, resplit compound search terms), then re-score and regroup jobs if the rules changed')
+  .description('Set up the schema, then re-score and regroup jobs if the rules changed')
   .action(async () => {
     const store = require('./src/store');
     try {
       await store.initDb();
-      await store.canonicalizeJobLocations();
-      await store.resplitCompoundSearchTerms();
       // The scraper does this on its next run too; doing it here fills new
       // columns (e.g. department_group) before a web deploy starts reading them.
       await store.rescoreJobsIfRulesChanged(config.intelligence.rules);

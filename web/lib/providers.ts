@@ -29,7 +29,7 @@ export type Source = (typeof PROVIDERS)[number]["value"];
 
 // Board URL to slug, tried in this order. The +Add form previews with it and the companies route
 // parses with it, so the two can't drift apart.
-export const URL_PATTERNS: Record<Source, RegExp> = {
+const URL_PATTERNS: Record<Source, RegExp> = {
   ashby: /(?:https?:\/\/)?jobs\.ashbyhq\.com\/([a-zA-Z0-9_-]+)/,
   lever: /(?:https?:\/\/)?jobs\.lever\.co\/([a-zA-Z0-9_-]+)/,
   greenhouse: /(?:https?:\/\/)?(?:job-boards|boards)\.greenhouse\.io\/([a-zA-Z0-9_-]+)/,

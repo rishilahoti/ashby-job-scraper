@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const nodemailer = require('nodemailer');
 const config = require('../config');
 const { logger, timeLimit } = require('../utils');
+const { smtpTransport } = require('../utils/smtp');
 const { buildDigest, copyFacts } = require('./content');
 const { writeCopy } = require('./writer');
 const linkedin = require('../linkedin');
@@ -62,7 +62,7 @@ async function collectDigestData(pool, { since }) {
     // alone can't catch those. Day-truncated because several ATSs give only a
     // posting date, which lands on midnight UTC.
     slowQuery(pool,
-      `SELECT job_id, company, title, location, remote, team, department, (${score})::int AS score
+      `SELECT job_id AS "jobId", company, title, location, remote, team, department, (${score})::int AS score
        FROM jobs
        WHERE is_active = TRUE AND created_at >= $1
          AND (published_at IS NULL OR published_at >= date_trunc('day', $1::timestamptz))
@@ -129,31 +129,8 @@ async function collectDigestData(pool, { since }) {
     users,
     shipped,
     linkedinErrors,
-    candidates: candidates.rows.map((r) => ({
-      jobId: r.job_id,
-      company: r.company,
-      title: r.title,
-      location: r.location,
-      remote: r.remote,
-      team: r.team,
-      department: r.department,
-      score: r.score,
-    })),
+    candidates: candidates.rows,
   };
-}
-
-// Same env vars as the web app's mailer (web/lib/mailer.ts).
-function smtpTransport() {
-  const host = process.env.EMAIL_SERVER_HOST;
-  const user = process.env.EMAIL_SERVER_USER;
-  const pass = process.env.EMAIL_SERVER_PASSWORD;
-  if (!host || !user || !pass) return null;
-  const port = Number(process.env.EMAIL_SERVER_PORT || 587);
-  // Bounded waits: the scrape keeps its run lock until the digest is sent.
-  return nodemailer.createTransport({
-    host, port, secure: port === 465, auth: { user, pass },
-    connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 60000,
-  });
 }
 
 const SENT_KEY = 'digest_sent_at';

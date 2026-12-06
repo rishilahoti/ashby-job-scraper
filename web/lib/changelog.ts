@@ -1,6 +1,6 @@
 // Single source of truth for the "What's new" page and the notification stack
 // (components/NotificationStack.tsx) — newest first.
-export interface ChangelogEntry {
+interface ChangelogEntry {
   id: string;
   date: string; // YYYY-MM-DD
   title: string;
@@ -191,7 +191,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 export const SPONSOR_URL = "https://github.com/sponsors/rishilahoti";
 export const SPONSOR_ID = "sponsor";
 
-export interface AppNotification {
+interface AppNotification {
   id: string;
   kicker: string;
   title: string;

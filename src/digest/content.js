@@ -83,10 +83,8 @@ function listNames(names, max = 3) {
   return names.length > max ? `${shown} +${fmt(names.length - max)} more` : shown;
 }
 
-function joinAnd(items) {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
+// "A, B and C"
+const joinAnd = (items) => new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(items);
 
 // The jobs post: highest score first (candidates arrive sorted), software
 // roles only, one entry per role (companies post the same title in several

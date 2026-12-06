@@ -3,7 +3,7 @@ const { sanitizeUrl, sanitizeDescription, normalizeLocation, fetchText } = requi
 
 // {slug}.breezy.hr/json lists every published position, without descriptions:
 // those live on each position's own page (see fetchDescription).
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = raw.id ? String(raw.id) : null;
   if (!jobId) return null;
 
@@ -13,12 +13,9 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'breezy',
     title: raw.name || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department,
     employmentType,
     remote: normalizedLocation.remote,
@@ -26,13 +23,8 @@ function normalizeJob(raw, company) {
     applyUrl: sanitizeUrl(raw.url),
     jobUrl: sanitizeUrl(raw.url),
     publishedAt: raw.published_date ? new Date(raw.published_date).toISOString() : new Date().toISOString(),
-    scrapedAt: new Date().toISOString(),
     // Free text ("$50k - $60k / year"); no structured min/max to parse reliably.
     compensationSummary: raw.salary || null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     // No pay in the hash, as in the other adapters.
     contentHash: contentHash(raw.name, normalizedLocation.location, String(normalizedLocation.remote), department, employmentType),
   };

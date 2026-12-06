@@ -21,7 +21,7 @@ function normalizeInterval(frequency) {
   return null;
 }
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   const jobId = raw.id != null ? String(raw.id) : null;
   if (!jobId) return null;
 
@@ -37,12 +37,9 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'pinpoint',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department,
     employmentType: raw.employment_type_text || raw.employment_type || null,
     remote: normalizedLocation.remote,
@@ -52,7 +49,6 @@ function normalizeJob(raw, company) {
     // Pinpoint's public postings.json has no posted-date field — falls back to
     // scrape time, same as every other adapter does when a source omits one.
     publishedAt: new Date().toISOString(),
-    scrapedAt: new Date().toISOString(),
     compensationSummary: formatCompensation(raw),
     compensationMin: raw.compensation_minimum ?? null,
     compensationMax: raw.compensation_maximum ?? null,

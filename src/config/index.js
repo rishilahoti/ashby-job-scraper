@@ -18,13 +18,6 @@ const config = {
   },
 
   fetch: {
-    sources: {
-      ashby: { baseUrl: 'https://api.ashbyhq.com/posting-api/job-board' },
-      lever: { baseUrl: 'https://api.lever.co/v0/postings' },
-      greenhouse: { baseUrl: 'https://boards-api.greenhouse.io/v1/boards' },
-      workable: { baseUrl: 'https://apply.workable.com/api/v1/widget/accounts' },
-      smartrecruiters: { baseUrl: 'https://api.smartrecruiters.com/v1/companies' },
-    },
     maxRetries: 3,
     retryBaseMs: 1000,
     // Covers the whole download. Foveaassocies' 109 MB feed takes 34-37 s from

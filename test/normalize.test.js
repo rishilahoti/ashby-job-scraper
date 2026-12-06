@@ -1,10 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { normalizeJob } = require('../src/normalize');
 
 const shared = require('../src/normalize/shared');
 const ashby = require('../src/normalize/adapters/ashby');
-const lever = require('../src/normalize/adapters/lever');
-const greenhouse = require('../src/normalize/adapters/greenhouse');
 
 test('sanitizeDescription strips tags', () => {
   assert.equal(shared.sanitizeDescription('<p>Hello <b>world</b></p>'), 'Hello world');
@@ -69,7 +68,7 @@ test('normalizeLocation does not fuzzy-merge unrelated multi-word cities', () =>
 });
 
 test('ashby.normalizeJob maps core fields and extracts jobId from jobUrl', () => {
-  const job = ashby.normalizeJob({
+  const job = normalizeJob('ashby', {
     jobUrl: 'https://jobs.ashbyhq.com/acme/abc-123',
     title: 'Engineer',
     location: 'Remote',
@@ -92,11 +91,11 @@ test('ashby.normalizeJob maps core fields and extracts jobId from jobUrl', () =>
 });
 
 test('ashby.normalizeJob returns null when jobUrl is missing', () => {
-  assert.equal(ashby.normalizeJob({ title: 'No URL' }, 'Acme'), null);
+  assert.equal(normalizeJob('ashby', { title: 'No URL' }, 'Acme'), null);
 });
 
 test('ashby.normalizeJob extracts min/max/currency from the Salary compensation component', () => {
-  const job = ashby.normalizeJob({
+  const job = normalizeJob('ashby', {
     jobUrl: 'https://jobs.ashbyhq.com/acme/xyz',
     compensation: {
       summaryComponents: [
@@ -118,7 +117,7 @@ test('ashby.filterRaw drops unlisted jobs', () => {
 });
 
 test('lever.normalizeJob maps categories and salary range', () => {
-  const job = lever.normalizeJob({
+  const job = normalizeJob('lever', {
     id: 'lev-1',
     text: 'Designer',
     workplaceType: 'remote',
@@ -134,11 +133,11 @@ test('lever.normalizeJob maps categories and salary range', () => {
 });
 
 test('lever.normalizeJob returns null when id is missing', () => {
-  assert.equal(lever.normalizeJob({ text: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('lever', { text: 'No id' }, 'Acme'), null);
 });
 
 test('greenhouse.normalizeJob decodes double-encoded HTML and detects remote from location', () => {
-  const job = greenhouse.normalizeJob({
+  const job = normalizeJob('greenhouse', {
     id: 42,
     title: 'Support Engineer',
     location: { name: 'Remote - US' },
@@ -154,5 +153,5 @@ test('greenhouse.normalizeJob decodes double-encoded HTML and detects remote fro
 });
 
 test('greenhouse.normalizeJob returns null when id is missing', () => {
-  assert.equal(greenhouse.normalizeJob({ title: 'No id' }, 'Acme'), null);
+  assert.equal(normalizeJob('greenhouse', { title: 'No id' }, 'Acme'), null);
 });

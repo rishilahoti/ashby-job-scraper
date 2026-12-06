@@ -29,7 +29,7 @@ function postedAt(ago) {
   return new Date(Date.now() - days * 86400000).toISOString();
 }
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   if (raw.id == null) return null;
 
   // "San Francisco, CA, US / Remote (US)"
@@ -42,12 +42,9 @@ function normalizeJob(raw, company) {
   return {
     // Prefixed: YC's ids are small numbers that other boards' ids could equal.
     jobId: `yc-${raw.id}`,
-    company,
-    source: 'yc',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: normalizedLocation.raw,
-    team: null,
     department,
     employmentType,
     remote: normalizedLocation.remote,
@@ -55,13 +52,8 @@ function normalizeJob(raw, company) {
     applyUrl: jobUrl,
     jobUrl,
     publishedAt: postedAt(raw.createdAt),
-    scrapedAt: new Date().toISOString(),
     // Free text ("$150K - $200K", "0.10% - 0.50%").
     compensationSummary: [raw.salaryRange, raw.equityRange].filter(Boolean).join(' • ') || null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     contentHash: contentHash(raw.title, normalizedLocation.location, String(normalizedLocation.remote), department, employmentType),
   };
 }

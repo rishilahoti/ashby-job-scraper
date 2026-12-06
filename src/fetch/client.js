@@ -14,10 +14,9 @@ const DEFAULT_HEADERS = {
 const HTML_HEADERS = { ...DEFAULT_HEADERS, Accept: 'text/html' };
 
 class FetchError extends Error {
-  constructor(message, slug, statusCode, retryable) {
+  constructor(message, statusCode, retryable) {
     super(message);
     this.name = 'FetchError';
-    this.slug = slug;
     this.statusCode = statusCode;
     this.retryable = retryable;
   }
@@ -27,46 +26,37 @@ class FetchError extends Error {
 // (Ashby/Greenhouse wrap jobs in `{ jobs: [...] }`, Lever returns a bare array).
 // buildUrl() normalizes the request; extractJobs() normalizes the response
 // down to a plain array so the rest of the pipeline never has to branch on source.
+// name(data, jobs): the company's display name where the board gives one (the
+// +Add route names new companies with it).
 const SOURCE_REQUESTS = {
   ashby: {
-    buildUrl: (slug) => {
-      const url = new URL(`${config.fetch.sources.ashby.baseUrl}/${slug}`);
-      url.searchParams.set('includeCompensation', 'true');
-      return url;
-    },
+    buildUrl: (slug) => new URL(`https://api.ashbyhq.com/posting-api/job-board/${slug}?includeCompensation=true`),
     extractJobs: (data) => (Array.isArray(data?.jobs) ? data.jobs : null),
+    name: (data) => data.jobBoard?.title,
   },
   lever: {
-    buildUrl: (slug) => {
-      const url = new URL(`${config.fetch.sources.lever.baseUrl}/${slug}`);
-      url.searchParams.set('mode', 'json');
-      return url;
-    },
+    buildUrl: (slug) => new URL(`https://api.lever.co/v0/postings/${slug}?mode=json`),
     extractJobs: (data) => (Array.isArray(data) ? data : null),
   },
   greenhouse: {
-    buildUrl: (slug) => {
-      const url = new URL(`${config.fetch.sources.greenhouse.baseUrl}/${slug}/jobs`);
-      url.searchParams.set('content', 'true');
-      return url;
-    },
+    buildUrl: (slug) => new URL(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`),
     extractJobs: (data) => (Array.isArray(data?.jobs) ? data.jobs : null),
+    name: (data, jobs) => jobs[0]?.company_name,
   },
   workable: {
-    buildUrl: (slug) => {
-      const url = new URL(`${config.fetch.sources.workable.baseUrl}/${slug}`);
-      url.searchParams.set('details', 'true');
-      return url;
-    },
+    buildUrl: (slug) => new URL(`https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`),
     extractJobs: (data) => (Array.isArray(data?.jobs) ? data.jobs : null),
+    name: (data) => data.name,
   },
   recruitee: {
     buildUrl: (slug) => new URL(`https://${slug}.recruitee.com/api/offers/`),
     extractJobs: (data) => (Array.isArray(data?.offers) ? data.offers : null),
+    name: (data, jobs) => jobs[0]?.company_name,
   },
   teamtailor: {
     buildUrl: (slug) => new URL(`https://${slug}.teamtailor.com/jobs.json`),
     extractJobs: (data) => (Array.isArray(data?.items) ? data.items : null),
+    name: (data) => data.title,
   },
   pinpoint: {
     buildUrl: (slug) => new URL(`https://${slug}.pinpointhq.com/postings.json`),
@@ -86,6 +76,7 @@ const SOURCE_REQUESTS = {
   breezy: {
     buildUrl: (slug) => new URL(`https://${slug}.breezy.hr/json`),
     extractJobs: (data) => (Array.isArray(data) ? data : null),
+    name: (data, jobs) => jobs[0]?.company?.name,
   },
   rippling: {
     // One request returns the whole board, unpaged (its /api/v2 list pages by 20).
@@ -99,23 +90,22 @@ const SOURCE_REQUESTS = {
     headers: HTML_HEADERS,
     parse: (html) => html,
     extractJobs: yc.jobsFromPage,
+    name: (html, jobs) => jobs[0]?.companyName,
   },
   wellfound: {
     buildUrl: (slug) => new URL(`https://wellfound.com/company/${slug}/jobs`),
     headers: HTML_HEADERS,
     parse: (html) => html,
     extractJobs: wellfound.jobsFromPage,
+    name: (html, jobs) => jobs[0]?.companyName,
   },
   smartrecruiters: {
     // Capped at 100 postings (SmartRecruiters' own max `limit`) — fine for the
     // vast majority of boards; only a handful of very large multi-location
     // employers exceed it. Add offset-based pagination if that becomes a problem.
-    buildUrl: (slug) => {
-      const url = new URL(`${config.fetch.sources.smartrecruiters.baseUrl}/${slug}/postings`);
-      url.searchParams.set('limit', '100');
-      return url;
-    },
+    buildUrl: (slug) => new URL(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100`),
     extractJobs: (data) => (Array.isArray(data?.content) ? data.content : null),
+    name: (data, jobs) => jobs[0]?.company?.name,
   },
 };
 
@@ -167,7 +157,7 @@ async function readJsonCapped(response, slug, source, parse = JSON.parse) {
       if (size > maxBodyBytes) {
         throw new FetchError(
           `Response too large for ${slug} (${source}): over ${Math.round(maxBodyBytes / 1048576)} MB`,
-          slug, response.status, false
+          response.status, false
         );
       }
       chunks.push(chunk);
@@ -178,13 +168,12 @@ async function readJsonCapped(response, slug, source, parse = JSON.parse) {
 
 // One request/response cycle with the existing retry+backoff policy. Shared by
 // the single-page sources and Workday's paginated loop below.
-async function fetchOnce(url, options, slug, source, extractJobs, parse = JSON.parse) {
+async function fetchOnce(url, options, slug, source, { extractJobs, parse = JSON.parse, name }, { maxRetries, timeoutMs }) {
   let lastError;
 
-  for (let attempt = 1; attempt <= config.fetch.maxRetries; attempt++) {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      logger.debug(`Fetching ${slug} (${source}, attempt ${attempt}/${config.fetch.maxRetries})`);
-      const { timeoutMs } = config.fetch;
+      logger.debug(`Fetching ${slug} (${source}, attempt ${attempt}/${maxRetries})`);
       const { http2, ...requestOptions } = options;
       const response = await timeLimit((http2 ? fetchHttp2 : fetch)(url, {
         headers: DEFAULT_HEADERS,
@@ -196,7 +185,7 @@ async function fetchOnce(url, options, slug, source, extractJobs, parse = JSON.p
         const retryable = response.status >= 500 || response.status === 429;
         throw new FetchError(
           `Fetch failed for ${slug} (${source}): HTTP ${response.status}`,
-          slug, response.status, retryable
+          response.status, retryable
         );
       }
 
@@ -205,17 +194,17 @@ async function fetchOnce(url, options, slug, source, extractJobs, parse = JSON.p
       if (jobs === null) {
         throw new FetchError(
           `Invalid response structure for ${slug} (${source})`,
-          slug, response.status, false
+          response.status, false
         );
       }
 
-      return jobs;
+      return { jobs, name: name?.(data, jobs) || null };
     } catch (err) {
       // Network failures, timeouts, and bad JSON aren't FetchErrors — treat
       // them as retryable, same as the old "no status code" axios case.
       const fetchErr = err instanceof FetchError
         ? err
-        : new FetchError(`Fetch failed for ${slug} (${source}): ${err.message}`, slug, null, true);
+        : new FetchError(`Fetch failed for ${slug} (${source}): ${err.message}`, null, true);
 
       if (!fetchErr.retryable) {
         logger.error(`Non-retryable error for ${slug} (${source}, HTTP ${fetchErr.statusCode})`);
@@ -224,12 +213,12 @@ async function fetchOnce(url, options, slug, source, extractJobs, parse = JSON.p
 
       lastError = fetchErr;
 
-      if (attempt < config.fetch.maxRetries) {
+      if (attempt < maxRetries) {
         const backoff = config.fetch.retryBaseMs * Math.pow(2, attempt - 1);
         const jitter = Math.random() * backoff * 0.5;
         // A 429 retried 1-2 s later is just another 429: give rate limits 15 s, then 30 s.
         const waitMs = fetchErr.statusCode === 429 ? 15000 * attempt + jitter : backoff + jitter;
-        logger.warn(`Retrying ${slug} (${source}) in ${Math.round(waitMs)}ms (attempt ${attempt}/${config.fetch.maxRetries})`);
+        logger.warn(`Retrying ${slug} (${source}) in ${Math.round(waitMs)}ms (attempt ${attempt}/${maxRetries})`);
         await delay(waitMs);
       }
     }
@@ -244,10 +233,10 @@ const WORKDAY_PAGE_SIZE = 20; // API-enforced max per page (HTTP 400 above it)
 // request budget. Raise the page cap if smaller/typical boards ever need more.
 const WORKDAY_MAX_PAGES = 10;
 
-async function fetchWorkdayJobBoard(slug, source) {
+async function fetchWorkdayJobBoard(slug, source, limits) {
   const [tenant, wdHost, site] = slug.split('/');
   if (!tenant || !wdHost || !site) {
-    throw new FetchError(`Malformed workday slug "${slug}" (expected tenant/wdHost/site)`, slug, null, false);
+    throw new FetchError(`Malformed workday slug "${slug}" (expected tenant/wdHost/site)`, null, false);
   }
 
   const boardUrl = `https://${tenant}.${wdHost}.myworkdayjobs.com/${site}`;
@@ -260,12 +249,13 @@ async function fetchWorkdayJobBoard(slug, source) {
   const jobs = [];
   for (let page = 0; page < WORKDAY_MAX_PAGES; page++) {
     const body = JSON.stringify({ appliedFacets: {}, limit: WORKDAY_PAGE_SIZE, offset: page * WORKDAY_PAGE_SIZE, searchText: '' });
-    const pageJobs = await fetchOnce(
+    const { jobs: pageJobs } = await fetchOnce(
       apiUrl,
       // HTTP/2: Workday's Cloudflare 429s every HTTP/1.1 request from Node (see utils/http2.js).
       { method: 'POST', headers: { ...DEFAULT_HEADERS, 'Content-Type': 'application/json' }, body, http2: true },
       slug, source,
-      (data) => (Array.isArray(data?.jobPostings) ? data.jobPostings : null)
+      { extractJobs: (data) => (Array.isArray(data?.jobPostings) ? data.jobPostings : null) },
+      limits
     );
     // Each posting only carries a relative externalPath — bake in the board's
     // base URL here so the adapter can build an absolute apply/job URL.
@@ -276,75 +266,73 @@ async function fetchWorkdayJobBoard(slug, source) {
   logger.info(`Fetched ${jobs.length} jobs from ${slug} (${source})`);
   // At the cap the list was cut off: the diff mustn't close the jobs past it.
   // Those 938 boards closed and re-added ~45K open jobs a day (2026-12-02).
-  return { jobs, truncated: jobs.length >= WORKDAY_MAX_PAGES * WORKDAY_PAGE_SIZE };
+  // No company name in the API: the tenant ("nvidia" -> "Nvidia") is the best guess.
+  return {
+    jobs,
+    truncated: jobs.length >= WORKDAY_MAX_PAGES * WORKDAY_PAGE_SIZE,
+    name: tenant.charAt(0).toUpperCase() + tenant.slice(1),
+  };
 }
 
 // Keka's careers page is an HTML shell that loads its jobs from a JSON
 // endpoint keyed by the organization's id, and that id only appears in the
 // page. So two requests per board: the page, then the jobs.
-async function fetchKekaJobBoard(slug, source) {
+async function fetchKekaJobBoard(slug, source, limits) {
   const boardUrl = `https://${slug}.keka.com/careers/`;
-  let html;
-  try {
-    const { timeoutMs } = config.fetch;
-    const res = await timeLimit(fetch(boardUrl, {
-      headers: { ...DEFAULT_HEADERS, Accept: 'text/html' },
-      signal: AbortSignal.timeout(timeoutMs),
-    }), timeoutMs);
-    if (!res.ok) throw new FetchError(`Fetch failed for ${slug} (${source}): HTTP ${res.status}`, slug, res.status, false);
-    html = await timeLimit(res.text(), timeoutMs);
-  } catch (err) {
-    if (err instanceof FetchError) throw err;
-    throw new FetchError(`Fetch failed for ${slug} (${source}): ${err.message}`, slug, null, true);
-  }
-  const orgId = html.match(/\/ats\/documents\/([0-9a-f-]{36})\//i)?.[1];
-  if (!orgId) throw new FetchError(`No Keka careers portal for ${slug}`, slug, null, false);
+  const { jobs: [orgId] } = await fetchOnce(boardUrl, { headers: HTML_HEADERS }, slug, source, {
+    parse: (html) => html,
+    extractJobs: (html) => [html.match(/\/ats\/documents\/([0-9a-f-]{36})\//i)?.[1]],
+  }, limits);
+  if (!orgId) throw new FetchError(`No Keka careers portal for ${slug}`, 404, false);
 
-  const jobs = await fetchOnce(
+  const { jobs } = await fetchOnce(
     new URL(`${boardUrl}api/embedjobs/default/active/${orgId}`), {}, slug, source,
-    (data) => (Array.isArray(data) ? data : null)
+    { extractJobs: (data) => (Array.isArray(data) ? data : null) },
+    limits
   );
   logger.info(`Fetched ${jobs.length} jobs from ${slug} (${source})`);
   // Postings carry only an id; the adapter builds their URLs from this.
-  return { jobs: jobs.map((job) => ({ ...job, _boardUrl: boardUrl })) };
+  return { jobs: jobs.map((job) => ({ ...job, _boardUrl: boardUrl })), name: null };
 }
 
 // Personio's feed is in the company's default language, and a posting written
 // only in another language comes back blank. When some are, the English feed
 // is read too and the adapter's filterRaw keeps whichever copy has text.
-async function fetchPersonioJobBoard(slug, source) {
-  const { buildUrl, extractJobs, parse } = SOURCE_REQUESTS.personio;
-  const jobs = await fetchOnce(buildUrl(slug), {}, slug, source, extractJobs, parse);
+async function fetchPersonioJobBoard(slug, source, limits) {
+  const request = SOURCE_REQUESTS.personio;
+  const { jobs } = await fetchOnce(request.buildUrl(slug), {}, slug, source, request, limits);
   if (jobs.some(({ posting }) => /<jobDescriptions>\s*<\/jobDescriptions>/.test(posting))) {
-    const url = buildUrl(slug);
+    const url = request.buildUrl(slug);
     url.searchParams.set('language', 'en');
     // Only descriptions depend on it: the board's jobs are already listed, and
     // failing here would leave them unseen (and hidden after 3 days).
     try {
-      jobs.push(...await fetchOnce(url, {}, slug, source, extractJobs, parse));
+      jobs.push(...(await fetchOnce(url, {}, slug, source, request, limits)).jobs);
     } catch (err) {
       logger.warn(`English feed failed for ${slug} (${source}), keeping the default one: ${err.message}`);
     }
   }
   logger.info(`Fetched ${jobs.length} postings from ${slug} (${source})`);
-  return { jobs };
+  return { jobs, name: null };
 }
 
-async function fetchJobBoard(slug, source = 'ashby') {
-  if (source === 'workday') return fetchWorkdayJobBoard(slug, source);
-  if (source === 'personio') return fetchPersonioJobBoard(slug, source);
-  if (source === 'keka') return fetchKekaJobBoard(slug, source);
+// { jobs, name, truncated? }. Throws a FetchError (statusCode: the HTTP status, if any).
+// `limits` default to the scraper's; the +Add route, which is public, asks for
+// one try and a shorter timeout.
+async function fetchJobBoard(slug, source = 'ashby', limits = { maxRetries: config.fetch.maxRetries, timeoutMs: config.fetch.timeoutMs }) {
+  if (source === 'workday') return fetchWorkdayJobBoard(slug, source, limits);
+  if (source === 'personio') return fetchPersonioJobBoard(slug, source, limits);
+  if (source === 'keka') return fetchKekaJobBoard(slug, source, limits);
 
-  const sourceConfig = SOURCE_REQUESTS[source];
-  if (!sourceConfig) {
-    throw new FetchError(`Unknown source "${source}" for ${slug}`, slug, null, false);
+  const request = SOURCE_REQUESTS[source];
+  if (!request) {
+    throw new FetchError(`Unknown source "${source}" for ${slug}`, null, false);
   }
 
-  const url = sourceConfig.buildUrl(slug);
-  const options = sourceConfig.headers ? { headers: sourceConfig.headers } : {};
-  const jobs = await fetchOnce(url, options, slug, source, sourceConfig.extractJobs, sourceConfig.parse);
-  logger.info(`Fetched ${jobs.length} jobs from ${slug} (${source})`);
-  return { jobs };
+  const options = request.headers ? { headers: request.headers } : {};
+  const board = await fetchOnce(request.buildUrl(slug), options, slug, source, request, limits);
+  logger.info(`Fetched ${board.jobs.length} jobs from ${slug} (${source})`);
+  return board;
 }
 
 module.exports = { fetchJobBoard, FetchError };

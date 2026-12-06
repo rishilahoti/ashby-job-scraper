@@ -14,7 +14,7 @@ export function loadStatuses(): StatusMap {
   }
 }
 
-export function saveStatuses(map: StatusMap) {
+function saveStatuses(map: StatusMap) {
   if (typeof window === "undefined") return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
 }

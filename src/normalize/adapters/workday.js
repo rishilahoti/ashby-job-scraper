@@ -20,7 +20,7 @@ function placeText(raw) {
   return [parts.length === 3 ? parts[1].replace(/-/g, ' ') : '', text].filter(Boolean).join('; ');
 }
 
-function normalizeJob(raw, company) {
+function normalizeJob(raw) {
   // externalPath ("/job/Santa-Clara/Engineer_JR123") has slashes, but jobId
   // must pass /jobs/[jobId] and /api/jobs/batch's ^[a-zA-Z0-9_-]{1,64}$ check.
   // The last segment is a title slug ending in Workday's requisition id, so
@@ -34,14 +34,9 @@ function normalizeJob(raw, company) {
 
   return {
     jobId,
-    company,
-    source: 'workday',
     title: raw.title || 'Untitled',
     location: normalizedLocation.location,
     locationRaw: placeText(raw),
-    team: null,
-    department: null,
-    employmentType: null,
     remote: normalizedLocation.remote,
     description: '',
     applyUrl: url,
@@ -50,12 +45,6 @@ function normalizeJob(raw, company) {
     // back to scrape time, same as every other adapter does when a source omits
     // a real posted-date field.
     publishedAt: new Date().toISOString(),
-    scrapedAt: new Date().toISOString(),
-    compensationSummary: null,
-    compensationMin: null,
-    compensationMax: null,
-    compensationCurrency: null,
-    compensationInterval: null,
     contentHash: contentHash(
       raw.title,
       normalizedLocation.location,

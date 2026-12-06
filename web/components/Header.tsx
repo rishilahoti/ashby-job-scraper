@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useRef, useState, useSyncExternalStore } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useStatuses } from "./StatusProvider";
-import { THEME_ICON, nextTheme, useTheme } from "./ThemeProvider";
+import { THEME_ICON, nextTheme, useTheme, type Theme } from "./ThemeProvider";
 import AccountMenu from "./AccountMenu";
 import { GITHUB_REPO, GitHubIcon, useGitHubStars } from "./GitHubBadge";
 import { SPONSOR_ID, SPONSOR_URL } from "@/lib/changelog";
@@ -71,13 +71,13 @@ export default function Header() {
 
         {/* Desktop nav */}
         <nav className="hidden sm:flex items-center gap-1">
-          <NavLink href="/changelog" label="Changelog" />
-          <NavLink href="/" label="Feed" />
-          {forYou && <NavLink href={forYou} label="For you" />}
-          <NavLink href="/match" label="Match resume" />
-          <NavLink href="/applied" label="Applied" count={appliedCount} />
-          <NavLink href="/ignored" label="Ignored" count={ignoredCount} />
-          <NavLink href="/add" label="+ Add" accent />
+          {/* Open source has its own button beside the logo on desktop. */}
+          {MOBILE_LINKS.filter(({ href }) => href !== "/open-source").map(({ href, label, accent }) => (
+            <Fragment key={href}>
+              <NavLink href={href} label={label} count={counts[href]} accent={accent} />
+              {href === "/" && forYou && <NavLink href={forYou} label="For you" />}
+            </Fragment>
+          ))}
           {/* Theme lives in the account dropdown once signed in, per AccountMenu. */}
           {!isAuthed && <ThemeSwitcher theme={theme} setTheme={setTheme} />}
           <AccountMenu />
@@ -218,13 +218,7 @@ function OpenSourceLink() {
 
 const THEME_LABEL = { light: "Light theme", dark: "Dark theme", system: "System theme" } as const;
 
-function ThemeSwitcher({
-  theme,
-  setTheme,
-}: {
-  theme: "light" | "dark" | "system";
-  setTheme: (t: "light" | "dark" | "system") => void;
-}) {
+function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
   const next = nextTheme(theme);
   return (
     <button
@@ -262,13 +256,7 @@ function MobileTextLink({
   );
 }
 
-function MobileThemeRow({
-  theme,
-  setTheme,
-}: {
-  theme: "light" | "dark" | "system";
-  setTheme: (t: "light" | "dark" | "system") => void;
-}) {
+function MobileThemeRow({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
   const next = nextTheme(theme);
   return (
     <button
