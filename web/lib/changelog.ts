@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "stale-jobs-hidden",
+    date: "2026-12-07",
+    title: "Jobs we can no longer see are hidden again",
+    description:
+      "A job is hidden once its company's board hasn't listed it for three days. Since December 5 that step kept timing out, so about 50,000 jobs stayed listed after their boards stopped showing them. It runs in small batches now, and a few dozen companies a night no longer miss their update.",
+  },
+  {
     id: "workday-details",
     date: "2026-12-02",
     title: "Workday jobs get their descriptions and real posting dates",

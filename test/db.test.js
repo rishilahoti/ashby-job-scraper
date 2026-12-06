@@ -134,6 +134,8 @@ dbTest('initDb survives a schema statement that runs longer than the pool timeou
     `CREATE OR REPLACE TRIGGER slow_test_sleep BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION slow_test_sleep()`
   );
   try {
+    // initDb skips an unchanged schema; forget the version so it migrates again.
+    await pool.query(`DELETE FROM app_state WHERE key = 'schema_version'`);
     await initDb();
     const { rows } = await pool.query(`SELECT search_tsv IS NOT NULL AS filled FROM jobs WHERE job_id = 'slow-1'`);
     assert.equal(rows[0].filled, true);
@@ -308,4 +310,38 @@ dbTest('two boards with one company name keep their own jobs, and unseen jobs ar
   assert.deepEqual(await active(), ['a-1']);
 
   await pool.query(`DELETE FROM jobs WHERE company = 'TwoBoardsCo'`);
+});
+
+dbTest('batched writes reach every row: touch past one chunk, cleanup in a later id range', async () => {
+  await initDb();
+  const pool = getPool();
+  const { touchJobs, deactivateUnseenJobs, cleanupOldInactiveJobs } = require('../src/store/jobs');
+  const { rows: [schema] } = await pool.query(`SELECT value FROM app_state WHERE key = 'schema_version'`);
+  assert.ok(schema, 'initDb records the schema version it applied');
+  await pool.query(`DELETE FROM jobs WHERE company IN ('ChunkCo', 'OldCo')`);
+
+  // 260 jobs: more than one touch chunk (250). All look 4 days unseen.
+  await pool.query(
+    `INSERT INTO jobs (job_id, company, title, scraped_at, content_hash, board)
+     SELECT 'c-' || n, 'ChunkCo', 'Engineer', NOW() - INTERVAL '4 days', 'h', 'chunkco' FROM generate_series(1, 260) n`
+  );
+  const jobs = Array.from({ length: 260 }, (_, i) => ({ jobId: `c-${i + 1}`, locationRaw: null, places: null }));
+  await touchJobs('ChunkCo', jobs, new Date().toISOString(), 'chunkco');
+  await deactivateUnseenJobs(3);
+  const { rows: [{ n }] } = await pool.query(`SELECT COUNT(*)::int AS n FROM jobs WHERE company = 'ChunkCo' AND is_active`);
+  assert.equal(n, 260, 'the job past the first chunk was touched too');
+
+  // A long-closed job past the first id range (ranges are 5,000 ids), with a snapshot.
+  await pool.query(`SELECT setval('jobs_id_seq', (SELECT MAX(id) FROM jobs) + 12000)`);
+  await pool.query(
+    `INSERT INTO jobs (job_id, company, title, scraped_at, content_hash, is_active, updated_at)
+     VALUES ('o-1', 'OldCo', 'Engineer', NOW(), 'h', FALSE, NOW() - INTERVAL '40 days')`
+  );
+  await pool.query(`INSERT INTO job_snapshots (job_id, company, content_hash, snapshot_data) VALUES ('o-1', 'OldCo', 'h', '{}')`);
+  await cleanupOldInactiveJobs(30);
+  const left = async (table) => (await pool.query(`SELECT COUNT(*)::int AS n FROM ${table} WHERE company = 'OldCo'`)).rows[0].n;
+  assert.equal(await left('jobs'), 0);
+  assert.equal(await left('job_snapshots'), 0);
+
+  await pool.query(`DELETE FROM jobs WHERE company = 'ChunkCo'`);
 });
