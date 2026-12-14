@@ -26,6 +26,11 @@ async function getContentHashesForCompany(company, source, board) {
 // column: one query per board instead of one per job. The location text and
 // places are rewritten too, so a places.js change re-tags every job on the next
 // scrape (and the first scrape after the columns were added filled them).
+// A row is only written when one of those changed or its scraped_at is over
+// 36 h old: rewriting all ~830K active jobs every night was ~1 GB of WAL every
+// 3 minutes on the A1's boot volume, and the scrape's own writes hit the 30 s
+// statement timeout (2026-12-02, 12-12). Every other night halves that;
+// deactivateUnseenJobs waits a day longer to match.
 // In chunks, so one statement's work doesn't grow with the board (a Workday
 // tenant lists thousands) toward the 30 s statement timeout.
 const TOUCH_CHUNK = 250;
@@ -39,7 +44,9 @@ async function touchJobs(company, jobs, scrapedAt, board) {
       `UPDATE jobs j SET scraped_at = $1, is_active = TRUE, updated_at = NOW(), board = $4,
          location_raw = t.location_raw, places = t.places
        FROM jsonb_to_recordset($3::jsonb) AS t(job_id TEXT, location_raw TEXT, places TEXT[])
-       WHERE j.company = $2 AND j.job_id = t.job_id`,
+       WHERE j.company = $2 AND j.job_id = t.job_id
+         AND (j.scraped_at < $1::timestamptz - INTERVAL '36 hours' OR j.board IS DISTINCT FROM $4
+              OR j.location_raw IS DISTINCT FROM t.location_raw OR j.places IS DISTINCT FROM t.places)`,
       [scrapedAt, company, JSON.stringify(rows), board]
     );
   }
@@ -331,7 +338,7 @@ async function cleanupOldInactiveJobs(retentionDays = 30) {
 
 // A board whose fetch keeps failing (HTTP 404 once the company leaves the ATS,
 // 429s, timeouts) never reaches markRemovedJobs, so its jobs stayed listed
-// forever. Every successful scrape bumps scraped_at, so a job unseen for this
+// forever. Successful scrapes keep scraped_at within 36 h (touchJobs), so a job unseen for this
 // many days is one we can no longer vouch for. It comes back on the next
 // successful scrape that lists it.
 // No index on scraped_at: it would stop every nightly touch being a cheap HOT

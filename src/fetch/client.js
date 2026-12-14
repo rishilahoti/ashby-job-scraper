@@ -1,5 +1,5 @@
 const config = require('../config');
-const { logger, delay, timeLimit } = require('../utils');
+const { logger, delay, timeLimit, paceHost } = require('../utils');
 const { fetchHttp2 } = require('../utils/http2');
 const yc = require('../normalize/adapters/yc');
 const wellfound = require('../normalize/adapters/wellfound');
@@ -175,6 +175,7 @@ async function fetchOnce(url, options, slug, source, { extractJobs, parse = JSON
     try {
       logger.debug(`Fetching ${slug} (${source}, attempt ${attempt}/${maxRetries})`);
       const { http2, ...requestOptions } = options;
+      await paceHost(url);
       const response = await timeLimit((http2 ? fetchHttp2 : fetch)(url, {
         headers: DEFAULT_HEADERS,
         signal: AbortSignal.timeout(timeoutMs),

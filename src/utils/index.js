@@ -1,5 +1,5 @@
 const logger = require('./logger');
 const { contentHash } = require('./hash');
-const { delay, timeLimit } = require('./delay');
+const { delay, timeLimit, paceHost } = require('./delay');
 
-module.exports = { logger, contentHash, delay, timeLimit };
+module.exports = { logger, contentHash, delay, timeLimit, paceHost };
