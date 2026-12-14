@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRef, useState } from "react";
 import { NOTIFICATIONS, visibleNotifications, type AppNotification } from "@/lib/changelog";
 import SurveyCard, { useSurveyOpen } from "@/components/SurveyCard";
 import { dismissNotifications, useDismissed } from "@/lib/notification-store";
+import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 
 const ACTION = "text-xs font-medium text-signal hover:text-signal/80 transition-colors";
 const BUTTON = "text-xs text-ink-muted hover:text-ink transition-colors cursor-pointer";
@@ -16,7 +18,7 @@ export default function NotificationStack() {
   const [surveyOpen, closeSurvey] = useSurveyOpen();
   if (!dismissed) return null;
   const items = visibleNotifications(dismissed);
-  if (items.length === 0 && !surveyOpen) return <Dock dismissed={dismissed} />;
+  if (items.length === 0 && !surveyOpen) return null;
 
   // The survey, when due, sits on top of the stack; the cards behind it wait.
   const top = surveyOpen ? null : items[0];
@@ -75,41 +77,50 @@ function ActionLink({ action, onClick }: { action: AppNotification["action"]; on
   );
 }
 
-// Once the stack is empty, dismissed cards wait behind a bell in the same
-// corner. A native <details>, so it opens and closes without any state.
-// Clearing stores "cleared:<id>" in the same dismissed set, which nothing
-// else matches, so the bell goes away until a newer card is dismissed.
-function Dock({ dismissed }: { dismissed: Set<string> }) {
-  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id) && !dismissed.has(`cleared:${n.id}`));
-  if (docked.length === 0) return null;
-  const clear = () => dismissNotifications(docked.map((n) => `cleared:${n.id}`));
+// The header bell, beside the theme toggle: every dismissed notification
+// stays here for good, so it can be read again or its link followed later.
+export function NotificationBell() {
+  const dismissed = useDismissed();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useCloseOnOutside(ref, open, setOpen);
+  if (!dismissed) return null;
+  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id));
   return (
-    <details className="fixed bottom-4 right-4 z-50">
-      <summary
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
         aria-label={`Dismissed notifications (${docked.length})`}
-        className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-1.5 rounded-full border border-edge bg-paper shadow-md px-3 py-1.5 text-xs font-mono text-ink-muted hover:text-ink transition-colors cursor-pointer"
+        aria-expanded={open}
+        title="Dismissed notifications"
+        className="relative flex items-center justify-center w-7 h-7 ml-1 rounded text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
         </svg>
-        {docked.length}
-      </summary>
-      <div className="absolute bottom-full right-0 mb-2 w-80 max-w-[calc(100vw-2rem)] max-h-[60vh] overflow-y-auto rounded-lg border border-edge bg-paper shadow-xl divide-y divide-edge animate-menu-in">
-        <div className="flex items-center justify-between px-4 py-2">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">Dismissed</p>
-          <button type="button" onClick={clear} className={BUTTON}>
-            Clear
-          </button>
+        {docked.length > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 min-w-3.5 h-3.5 px-0.5 rounded-full bg-signal text-paper text-[9px] font-mono leading-3.5 text-center">
+            {docked.length}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-2 z-50 w-80 max-h-[60vh] overflow-y-auto rounded-lg border border-edge bg-paper shadow-xl divide-y divide-edge animate-menu-in origin-top-right">
+          {docked.length === 0 ? (
+            <p className="p-4 text-xs text-ink-muted">Notifications you dismiss show up here.</p>
+          ) : (
+            docked.map((n) => (
+              <div key={n.id} className="p-4">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{n.kicker}</p>
+                <p className="text-sm font-semibold text-ink mb-1">{n.title}</p>
+                <p className="text-xs text-ink-secondary mb-2">{n.description}</p>
+                <ActionLink action={n.action} />
+              </div>
+            ))
+          )}
         </div>
-        {docked.map((n) => (
-          <div key={n.id} className="p-4">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{n.kicker}</p>
-            <p className="text-sm font-semibold text-ink mb-1">{n.title}</p>
-            <p className="text-xs text-ink-secondary mb-2">{n.description}</p>
-            <ActionLink action={n.action} />
-          </div>
-        ))}
-      </div>
-    </details>
+      )}
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import { useSession, signOut } from "next-auth/react";
 import { useStatuses } from "./StatusProvider";
 import { THEME_ICON, nextTheme, useTheme, type Theme } from "./ThemeProvider";
 import AccountMenu from "./AccountMenu";
+import { NotificationBell } from "./NotificationStack";
 import { GITHUB_REPO, GitHubIcon, useGitHubStars } from "./GitHubBadge";
 import { SPONSOR_ID, SPONSOR_URL } from "@/lib/changelog";
 import { useDismissed } from "@/lib/notification-store";
@@ -78,6 +79,7 @@ export default function Header() {
               {href === "/" && forYou && <NavLink href={forYou} label="For you" />}
             </Fragment>
           ))}
+          <NotificationBell />
           {/* Theme lives in the account dropdown once signed in, per AccountMenu. */}
           {!isAuthed && <ThemeSwitcher theme={theme} setTheme={setTheme} />}
           <AccountMenu />
