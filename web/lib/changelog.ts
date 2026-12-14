@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "steadier-nightly-scrape",
+    date: "2026-12-14",
+    title: "Y Combinator jobs stop dropping out",
+    description:
+      "Y Combinator limits how fast its job pages can be read, and our nightly update was asking too fast, so about half of its 1,400 companies failed each night and their jobs went missing for days. We now read them at the pace it allows. Job boards that have been gone for a week are checked once a week instead of every night, and the nightly update writes far less to the database, which had been making it time out.",
+  },
+  {
     id: "stale-jobs-hidden",
     date: "2026-12-07",
     title: "Jobs we can no longer see are hidden again",

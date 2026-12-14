@@ -181,3 +181,15 @@ test('fetchJobBoard gives up on a response that never settles', { timeout: 5000 
 test('fetchJobBoard throws FetchError for an unknown source', async () => {
   await assert.rejects(() => fetchJobBoard('acme', 'bogus'), FetchError);
 });
+
+test('paceHost spaces requests to a rate-limited host and leaves others alone', async () => {
+  const { paceHost } = require('../src/utils');
+  const t0 = Date.now();
+  await paceHost('https://api.ashbyhq.com/x');
+  await paceHost('https://api.ashbyhq.com/y');
+  assert.ok(Date.now() - t0 < 50);
+  await paceHost('https://www.ycombinator.com/companies/a/jobs');
+  const t1 = Date.now();
+  await paceHost(new URL('https://www.ycombinator.com/companies/b/jobs'));
+  assert.ok(Date.now() - t1 >= 4900);
+});

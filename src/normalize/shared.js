@@ -1,6 +1,7 @@
 const sanitizeHtml = require('sanitize-html');
 const cities = require('cities.json');
 const { CITY_ALTERNATE_NAMES } = require('./city-alternate-names');
+const { paceHost } = require('../utils/delay');
 
 function sanitizeDescription(html) {
   if (!html) return '';
@@ -51,6 +52,7 @@ function sanitizeUrl(url) {
 // One job's own page or API record, for the adapters whose board list has no
 // descriptions (their fetchDescription, called by the diff for new jobs only).
 async function fetchText(url) {
+  await paceHost(url);
   const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();

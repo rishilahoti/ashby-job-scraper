@@ -21,10 +21,13 @@ async function updateLastScraped(slug, source = 'ashby') {
 }
 
 // Keyed by "source:slug" — same slug string can exist under different ATSes.
+// A board that never scraped counts from 12 h before it was added: due at once,
+// but a week of failures puts it on getDueCompanies' weekly retry like any other.
 async function getAllCompaniesLastScraped() {
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT source || ':' || LOWER(slug) AS key, MAX(last_scraped_at) AS last_scraped_at
+    `SELECT source || ':' || LOWER(slug) AS key,
+            COALESCE(MAX(last_scraped_at), MIN(created_at) - INTERVAL '12 hours') AS last_scraped_at
      FROM companies GROUP BY 1`
   );
   return Object.fromEntries(rows.map(r => [r.key, r.last_scraped_at ? r.last_scraped_at.toISOString() : null]));

@@ -65,3 +65,17 @@ test('scrape history is keyed by source and slug', () => {
     [companies[1]]
   );
 });
+
+test('a board dead for a week is retried on one day a week, not every run', () => {
+  const company = { company: 'Gone', slug: 'gone', source: 'ashby' };
+  const DAY = 24 * 60 * 60 * 1000;
+  const start = Date.UTC(2026, 11, 14, 0, 30);
+  const due = [];
+  for (let d = 0; d < 7; d++) {
+    const now = start + d * DAY;
+    if (getDueCompanies({ 'ashby:gone': new Date(start - 8 * DAY).toISOString() }, [company], now).length) due.push(d);
+  }
+  assert.equal(due.length, 1);
+  // Six days without a success is still daily.
+  assert.deepEqual(getDueCompanies({ 'ashby:gone': new Date(start - 6 * DAY).toISOString() }, [company], start), [company]);
+});

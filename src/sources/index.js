@@ -101,14 +101,27 @@ function addCompany(slug, name, source = 'ashby') {
   return true;
 }
 
-function getDueCompanies(companiesLastScraped, allCompanies) {
-  const now = Date.now();
+// A board with no successful scrape for a week is dead (the company left the
+// ATS: 404; its feed outgrew the size cap), and ~500 of them failed every
+// night. They're tried on one day a week instead, picked from the key so the
+// retries spread out; one that works again is back to daily from then on.
+const DEAD_AFTER_HOURS = 7 * 24;
+
+function weekday(key) {
+  let sum = 0;
+  for (const ch of key) sum += ch.charCodeAt(0);
+  return sum % 7;
+}
+
+function getDueCompanies(companiesLastScraped, allCompanies, now = Date.now()) {
+  const today = Math.floor(now / (24 * 60 * 60 * 1000)) % 7;
 
   return allCompanies.filter(company => {
     const key = `${company.source || 'ashby'}:${company.slug.toLowerCase()}`;
     const lastScraped = companiesLastScraped[key];
     if (!lastScraped) return true;
     const elapsed = (now - new Date(lastScraped).getTime()) / (1000 * 60 * 60);
+    if (elapsed >= DEAD_AFTER_HOURS) return weekday(key) === today;
     return elapsed >= FREQUENCY_HOURS;
   });
 }

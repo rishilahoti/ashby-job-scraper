@@ -15,12 +15,17 @@ const { generateReport } = require('../notify/markdown');
 const { runDigest, lastDigestAt } = require('../digest');
 
 const CONCURRENCY = 16;
-// Workday boards are up to 10 sequential pages of ~1 s each, so they get their
-// own lane beside the other sources. Its old 429s were HTTP/1.1 (utils/http2.js),
-// not rate; 8 at once covers ~5,000 boards in about an hour.
-const WORKDAY_CONCURRENCY = 8;
-// A job unseen this many daily runs is hidden (see deactivateUnseenJobs).
-const UNSEEN_DAYS = 3;
+// Sources that get their own lane beside the rest, and how many of their boards
+// are in flight. Workday boards are up to 10 sequential pages of ~1 s each; at 8
+// at once its Cloudflare 429ed ~120 boards a night, all after 40 minutes of it
+// (2026-12-10/13/14), so 5. YC is paced per request (paceHost), so its boards
+// would only sit in the shared pool's workers waiting: ~2 h for 1,442 boards,
+// which now sets the run's length (ends ~02:00 UTC, before the 03:30 post).
+// ponytail: if Workday still 429s late in the run, retry its failed boards once at the end.
+const LANES = { workday: 5, yc: 2 };
+// A job unseen this many days is hidden (see deactivateUnseenJobs). One more
+// than the 3 we mean: touchJobs refreshes a job's scraped_at every other day.
+const UNSEEN_DAYS = 4;
 
 // Runs fn over items with `limit` of them in flight at once. Unlike fixed
 // batches, one slow board doesn't hold up the next 15. A rejected item is
@@ -203,10 +208,10 @@ async function scrapeAll(pool, startTime) {
 
     logger.info(`Processing ${companies.length} companies (concurrency=${CONCURRENCY})`);
 
-    const isWorkday = (c) => c.source === 'workday';
     const lanes = await Promise.all([
-      runPool(companies.filter(c => !isWorkday(c)), CONCURRENCY, scrapeCompany),
-      runPool(companies.filter(isWorkday), WORKDAY_CONCURRENCY, scrapeCompany),
+      runPool(companies.filter(c => !LANES[c.source]), CONCURRENCY, scrapeCompany),
+      ...Object.entries(LANES).map(([source, limit]) =>
+        runPool(companies.filter(c => c.source === source), limit, scrapeCompany)),
     ]);
     const allChanges = lanes.flat();
 
