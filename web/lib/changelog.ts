@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "notification-dock",
+    date: "2026-12-14",
+    title: "Dismissed notifications wait in a dock",
+    description:
+      "Once you've cleared the notification stack, a bell in the bottom-right corner keeps the ones you dismissed, so you can read them again or follow their links later.",
+  },
+  {
     id: "steadier-nightly-scrape",
     date: "2026-12-14",
     title: "Y Combinator jobs stop dropping out",
@@ -205,7 +212,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 export const SPONSOR_URL = "https://github.com/sponsors/rishilahoti";
 export const SPONSOR_ID = "sponsor";
 
-interface AppNotification {
+export interface AppNotification {
   id: string;
   kicker: string;
   title: string;

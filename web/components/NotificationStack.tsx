@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { visibleNotifications } from "@/lib/changelog";
+import { NOTIFICATIONS, visibleNotifications, type AppNotification } from "@/lib/changelog";
 import SurveyCard, { useSurveyOpen } from "@/components/SurveyCard";
 import { dismissNotifications, useDismissed } from "@/lib/notification-store";
 
@@ -16,7 +16,7 @@ export default function NotificationStack() {
   const [surveyOpen, closeSurvey] = useSurveyOpen();
   if (!dismissed) return null;
   const items = visibleNotifications(dismissed);
-  if (items.length === 0 && !surveyOpen) return null;
+  if (items.length === 0 && !surveyOpen) return <Dock dismissed={dismissed} />;
 
   // The survey, when due, sits on top of the stack; the cards behind it wait.
   const top = surveyOpen ? null : items[0];
@@ -46,15 +46,7 @@ export default function NotificationStack() {
           <p className="text-sm font-semibold text-ink mb-1">{top.title}</p>
           <p className="text-xs text-ink-secondary mb-3">{top.description}</p>
           <div className="flex items-center gap-3">
-            {top.action.external ? (
-              <a href={top.action.href} target="_blank" rel="noopener noreferrer" onClick={dismissTop} className={ACTION}>
-                {top.action.label}
-              </a>
-            ) : (
-              <Link href={top.action.href} onClick={dismissTop} className={ACTION}>
-                {top.action.label}
-              </Link>
-            )}
+            <ActionLink action={top.action} onClick={dismissTop} />
             <button type="button" onClick={dismissTop} className={BUTTON}>
               Dismiss
             </button>
@@ -68,5 +60,47 @@ export default function NotificationStack() {
         )}
       </div>
     </section>
+  );
+}
+
+function ActionLink({ action, onClick }: { action: AppNotification["action"]; onClick?: () => void }) {
+  return action.external ? (
+    <a href={action.href} target="_blank" rel="noopener noreferrer" onClick={onClick} className={ACTION}>
+      {action.label}
+    </a>
+  ) : (
+    <Link href={action.href} onClick={onClick} className={ACTION}>
+      {action.label}
+    </Link>
+  );
+}
+
+// Once the stack is empty, dismissed cards wait behind a bell in the same
+// corner. A native <details>, so it opens and closes without any state.
+function Dock({ dismissed }: { dismissed: Set<string> }) {
+  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id));
+  if (docked.length === 0) return null;
+  return (
+    <details className="fixed bottom-4 right-4 z-50">
+      <summary
+        aria-label={`Dismissed notifications (${docked.length})`}
+        className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-1.5 rounded-full border border-edge bg-paper shadow-md px-3 py-1.5 text-xs font-mono text-ink-muted hover:text-ink transition-colors cursor-pointer"
+      >
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+        </svg>
+        {docked.length}
+      </summary>
+      <div className="absolute bottom-full right-0 mb-2 w-80 max-w-[calc(100vw-2rem)] max-h-[60vh] overflow-y-auto rounded-lg border border-edge bg-paper shadow-xl divide-y divide-edge animate-menu-in">
+        {docked.map((n) => (
+          <div key={n.id} className="p-4">
+            <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{n.kicker}</p>
+            <p className="text-sm font-semibold text-ink mb-1">{n.title}</p>
+            <p className="text-xs text-ink-secondary mb-2">{n.description}</p>
+            <ActionLink action={n.action} />
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
