@@ -11,9 +11,9 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "notification-dock",
     date: "2026-12-14",
-    title: "Dismissed notifications wait in a dock",
+    title: "Dismissed notifications stay under the bell",
     description:
-      "Once you've cleared the notification stack, a bell in the bottom-right corner keeps the ones you dismissed, so you can read them again or follow their links later. Clear it and the bell goes away.",
+      "The bell next to the theme switch keeps every notification you dismiss, so you can read it again or follow its link later.",
   },
   {
     id: "steadier-nightly-scrape",
