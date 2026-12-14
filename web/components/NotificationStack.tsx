@@ -77,9 +77,12 @@ function ActionLink({ action, onClick }: { action: AppNotification["action"]; on
 
 // Once the stack is empty, dismissed cards wait behind a bell in the same
 // corner. A native <details>, so it opens and closes without any state.
+// Clearing stores "cleared:<id>" in the same dismissed set, which nothing
+// else matches, so the bell goes away until a newer card is dismissed.
 function Dock({ dismissed }: { dismissed: Set<string> }) {
-  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id));
+  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id) && !dismissed.has(`cleared:${n.id}`));
   if (docked.length === 0) return null;
+  const clear = () => dismissNotifications(docked.map((n) => `cleared:${n.id}`));
   return (
     <details className="fixed bottom-4 right-4 z-50">
       <summary
@@ -92,6 +95,12 @@ function Dock({ dismissed }: { dismissed: Set<string> }) {
         {docked.length}
       </summary>
       <div className="absolute bottom-full right-0 mb-2 w-80 max-w-[calc(100vw-2rem)] max-h-[60vh] overflow-y-auto rounded-lg border border-edge bg-paper shadow-xl divide-y divide-edge animate-menu-in">
+        <div className="flex items-center justify-between px-4 py-2">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">Dismissed</p>
+          <button type="button" onClick={clear} className={BUTTON}>
+            Clear
+          </button>
+        </div>
         {docked.map((n) => (
           <div key={n.id} className="p-4">
             <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{n.kicker}</p>

@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-14",
     title: "Dismissed notifications wait in a dock",
     description:
-      "Once you've cleared the notification stack, a bell in the bottom-right corner keeps the ones you dismissed, so you can read them again or follow their links later.",
+      "Once you've cleared the notification stack, a bell in the bottom-right corner keeps the ones you dismissed, so you can read them again or follow their links later. Clear it and the bell goes away.",
   },
   {
     id: "steadier-nightly-scrape",
