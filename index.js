@@ -28,8 +28,9 @@ program
   .command('start')
   .description('Start the cron-based scheduler')
   .action(async () => {
-    const { startScheduler } = require('./src/scheduler');
+    const { startScheduler, startPosting } = require('./src/scheduler');
     const { runPipeline } = require('./src/scheduler/pipeline');
+    startPosting();
     logger.info('Running initial scrape before starting scheduler...');
     try {
       // Runs on every container restart (each new image the update cron pulls), so it
