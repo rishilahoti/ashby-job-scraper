@@ -7,7 +7,7 @@ import { useSession, signOut } from "next-auth/react";
 import { useStatuses } from "./StatusProvider";
 import { THEME_ICON, nextTheme, useTheme, type Theme } from "./ThemeProvider";
 import AccountMenu from "./AccountMenu";
-import { NotificationBell } from "./NotificationStack";
+import { MobileNotificationsRow, NotificationBell } from "./NotificationStack";
 import { GITHUB_REPO, GitHubIcon, useGitHubStars } from "./GitHubBadge";
 import { SPONSOR_ID, SPONSOR_URL } from "@/lib/changelog";
 import { useDismissed } from "@/lib/notification-store";
@@ -100,7 +100,7 @@ export default function Header() {
           {menuOpen && (
             <nav
               className="absolute right-0 top-full mt-2 z-50 w-56 rounded-lg border border-edge
-                         bg-paper shadow-xl overflow-hidden animate-menu-in origin-top-right"
+                         bg-paper shadow-xl max-h-[calc(100dvh-4rem)] overflow-y-auto animate-menu-in origin-top-right"
             >
               <div className="p-1.5">
                 {forYou && (
@@ -136,6 +136,7 @@ export default function Header() {
                 )}
               </div>
               <div className="border-t border-edge p-1.5">
+                <MobileNotificationsRow onNavigate={() => setMenuOpen(false)} />
                 <MobileThemeRow theme={theme} setTheme={setTheme} />
                 {isAuthed && (
                   <button

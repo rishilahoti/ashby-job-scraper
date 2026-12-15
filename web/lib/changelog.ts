@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-14",
     title: "Dismissed notifications stay under the bell",
     description:
-      "The bell next to the theme switch keeps every notification you dismiss, so you can read it again or follow its link later.",
+      "The bell next to the theme switch keeps every notification you dismiss, so you can read it again or follow its link later. On a phone, it's in the menu.",
   },
   {
     id: "steadier-nightly-scrape",
