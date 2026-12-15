@@ -120,7 +120,7 @@ program
   .requiredOption('-s, --source <source>', 'ashby, greenhouse, workable, smartrecruiters, recruitee, teamtailor, pinpoint, workday, keka, rippling, personio, breezy, wellfound, or yc (Lever blocks Common Crawl\'s bot, so it needs --from)')
   .option('--from <file>', 'read candidate boards from a file (one "slug" or "slug<TAB>name" per line) instead of Common Crawl')
   .option('--cdx-limit <n>', 'max Common Crawl URLs to scan (path-based sources; subdomain sources read every page)', (v) => parseInt(v, 10), 3000)
-  .option('--verify-limit <n>', 'max new candidates to verify against the live API', (v) => parseInt(v, 10), 300)
+  .option('--verify-limit <n>', 'max new candidates to verify against the live API', (v) => parseInt(v, 10), 1000)
   .option('--dry-run', 'print what would be added without writing to the database')
   .action(async (options) => {
     const { discoverCompanies } = require('./src/discovery');

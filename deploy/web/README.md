@@ -31,10 +31,11 @@ Crontab on this server (`crontab -l`), besides the backup line in `deploy/db/bac
 # New scraper images (build-images.yml pushes :latest); recreates the container only when it changed,
 # then drops the untagged image it replaced.
 */15 * * * * cd ~/ashby-web && docker compose pull -q scraper && docker compose up -d scraper >/dev/null 2>&1 && docker image prune -f >/dev/null
-# Every deploy leaves old images and build cache behind (5.8 GB of cache by 2026-11). Only images no
+# Every deploy leaves old images and build cache behind (5.8 GB of cache by 2026-11), and every CI run of the
+# other project an unnamed Postgres volume (110 of them, 6 GB, by 2026-12-15). Only unnamed volumes and images no
 # container uses, built over a week ago; a pruned rollback tag is pulled again by deploy.sh's compose up.
 # Docker here is shared with the other project, whose unused images and cache this prunes too.
-0 4 * * 0 docker image prune -af --filter until=168h >/dev/null && docker builder prune -af --filter until=168h >/dev/null
+0 4 * * * docker volume prune -f >/dev/null; docker image prune -af --filter until=168h >/dev/null; docker builder prune -af --filter until=168h >/dev/null
 ```
 
 The backup server (the 1 GB Micro) runs no containers; its crontab is `deploy/db/offsite-keep.sh` only.

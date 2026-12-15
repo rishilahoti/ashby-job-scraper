@@ -2,9 +2,7 @@ name: Discover Companies
 
 on:
     schedule:
-        - cron: '37 14 * * *' # daily, 14:37 UTC — Common Crawl snapshots refresh ~monthly, but
-          # re-runs are cheap since already-tracked slugs are skipped, so daily just catches
-          # newly-listed companies sooner. GitHub starts these runs hours late (03:00 ran at
+        - cron: '37 14 * * *' # daily, 14:37 UTC. GitHub starts these runs hours late (03:00 ran at
           # 08:50-09:58), which landed after the scraper's 00:00 UTC run; an afternoon slot
           # off the top of the hour still finishes before it, so new companies get scraped
           # the same night.
@@ -37,15 +35,18 @@ jobs:
                   for _ in $(seq 1 20); do (: > /dev/tcp/127.0.0.1/5432) 2>/dev/null && exit 0; sleep 1; done
                   echo "::error::the database tunnel never started listening"; exit 1
 
-            # One source failing doesn't block the rest. Sequential, not a matrix:
-            # parallel jobs would trip Common Crawl's rate limit.
-            # Workday boards average ~90 jobs (capped at 200), so a few hundred of
-            # them would double the jobs table on the 1 GB VM. 25 checks a day
-            # grows it gradually; raise this once the VM has room.
+            # Common Crawl's index changes about monthly and sheds load, so each of its
+            # sources gets one day a week (two a day) with time for long retries; YC's
+            # own directory is read daily. One source failing doesn't block the rest.
             - name: Discover companies
               run: |
-                  for s in ashby greenhouse workable smartrecruiters recruitee teamtailor pinpoint "workday --verify-limit 25" keka rippling personio breezy yc wellfound; do
-                      node index.js discover --source $s || echo "::warning::discover --source $s failed"
+                  sources=(ashby greenhouse workable smartrecruiters rippling wellfound workday teamtailor recruitee pinpoint keka personio breezy)
+                  today=(yc)
+                  for i in "${!sources[@]}"; do
+                      if (( i % 7 == $(date -u +%u) % 7 )); then today+=("${sources[i]}"); fi
+                  done
+                  for s in "${today[@]}"; do
+                      node index.js discover --source "$s" || echo "::warning::discover --source $s failed"
                   done
               env:
                   DATABASE_URL: ${{ secrets.DATABASE_URL }}

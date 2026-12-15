@@ -66,6 +66,16 @@ test('scrape history is keyed by source and slug', () => {
   );
 });
 
+test('the nightly run covers every board, a restart only what it missed', () => {
+  const company = { company: 'Acme', slug: 'acme', source: 'ashby' };
+  const due = (last, now) => getDueCompanies({ 'ashby:acme': last }, [company], Date.parse(now)).length === 1;
+  // 2026-12-15: a full scrape the afternoon before must not cost the night's.
+  assert.equal(due('2026-12-14T14:30:00Z', '2026-12-15T00:01:00Z'), true);
+  assert.equal(due('2026-12-15T00:40:00Z', '2026-12-15T14:14:00Z'), false);
+  // Restarted halfway through the night: the rest are still due.
+  assert.equal(due('2026-12-14T00:50:00Z', '2026-12-15T00:30:00Z'), true);
+});
+
 test('a board dead for a week is retried on one day a week, not every run', () => {
   const company = { company: 'Gone', slug: 'gone', source: 'ashby' };
   const DAY = 24 * 60 * 60 * 1000;

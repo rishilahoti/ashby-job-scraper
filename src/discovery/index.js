@@ -56,12 +56,13 @@ const VERIFY_DELAY_MS = 300;
 // connections. From a GitHub runner it started refusing every request after
 // about 8 in two minutes (2026-10-07), and 5-10s retries all failed. It wants
 // clients to slow down, so wait 15s, 30s, then 60s, or as long as Retry-After asks.
-const CDX_ATTEMPTS = 4;
+// About half of all requests fail on any day (2026-12), and 4 tries lost 1-4 sources a run.
+const CDX_ATTEMPTS = 8;
 
 async function fetchCdx(url) {
   let lastError;
   for (let attempt = 1; attempt <= CDX_ATTEMPTS; attempt++) {
-    let waitMs = 15000 * 2 ** (attempt - 1);
+    let waitMs = Math.min(15000 * 2 ** (attempt - 1), 60000);
     try {
       const res = await fetch(url);
       if (res.ok) return await res.text();
@@ -208,16 +209,15 @@ async function fetchYcHiringCompanies() {
   return names;
 }
 
+// Lowercased, as upsertCompany stores them, whatever the source.
 async function getKnownSlugs(source) {
-  const caseSensitive = CASE_SENSITIVE_SOURCES.has(source);
-  const norm = (s) => (caseSensitive ? s : s.toLowerCase());
   const known = new Set();
   for (const c of loadRegistry()) {
-    if ((c.source || 'ashby') === source) known.add(norm(c.slug));
+    if ((c.source || 'ashby') === source) known.add(c.slug.toLowerCase());
   }
   const pool = store.getPool();
   const { rows } = await pool.query('SELECT slug FROM companies WHERE source = $1', [source]);
-  for (const row of rows) known.add(norm(row.slug));
+  for (const row of rows) known.add(row.slug.toLowerCase());
   return known;
 }
 
@@ -276,7 +276,7 @@ function readSlugFile(file, source) {
   return names;
 }
 
-async function discoverCompanies({ source, cdxLimit = 3000, verifyLimit = 300, dryRun = false, fromFile }) {
+async function discoverCompanies({ source, cdxLimit = 3000, verifyLimit = 1000, dryRun = false, fromFile }) {
   const crawled = CDX_DOMAINS[source] ?? (CDX_SUBDOMAIN_DOMAINS[source] && `*.${CDX_SUBDOMAIN_DOMAINS[source]}`);
   // YC's boards come from its own company directory, not Common Crawl.
   if (fromFile ? !SUPPORTED_SOURCES.includes(source) : !crawled && source !== 'yc') {
@@ -300,7 +300,7 @@ async function discoverCompanies({ source, cdxLimit = 3000, verifyLimit = 300, d
 
   await store.initDb();
   const known = await getKnownSlugs(source);
-  const unknown = candidates.filter((s) => !known.has(s));
+  const unknown = candidates.filter((s) => !known.has(s.toLowerCase()));
   logger.info(`${unknown.length} are not already tracked — verifying up to ${verifyLimit} of them live`);
 
   const toVerify = unknown.slice(0, verifyLimit);
