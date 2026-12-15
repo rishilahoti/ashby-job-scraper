@@ -12,7 +12,8 @@ const BUTTON = "text-xs text-ink-muted hover:text-ink transition-colors cursor-p
 
 // Bottom-right stack: the top card is live and up to two more peek out above
 // it. Dismissing the top card brings the next one forward. The sponsor card,
-// once dismissed, reappears as the header's Sponsor button.
+// once dismissed, reappears as the header's Sponsor button. z-40 keeps it under
+// the header (z-50) and its open menus.
 export default function NotificationStack() {
   const dismissed = useDismissed();
   const [surveyOpen, closeSurvey] = useSurveyOpen();
@@ -27,7 +28,7 @@ export default function NotificationStack() {
   const dismissAll = () => dismissNotifications(items.map((n) => n.id));
 
   return (
-    <section aria-label="Notifications" className="fixed bottom-4 right-4 z-50 w-80 max-w-[calc(100vw-2rem)]">
+    <section aria-label="Notifications" className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)]">
       <div className="relative isolate">
         {rest.slice(0, 2).map((n, i) => (
           <div
@@ -96,9 +97,7 @@ export function NotificationBell() {
         title="Dismissed notifications"
         className="relative flex items-center justify-center w-7 h-7 ml-1 rounded text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
       >
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
-        </svg>
+        <BellIcon />
         {docked.length > 0 && (
           <span className="absolute -top-0.5 -right-0.5 min-w-3.5 h-3.5 px-0.5 rounded-full bg-signal text-paper text-[9px] font-mono leading-3.5 text-center">
             {docked.length}
@@ -107,20 +106,53 @@ export function NotificationBell() {
       </button>
       {open && (
         <div className="absolute right-0 top-full mt-2 z-50 w-80 max-h-[60vh] overflow-y-auto rounded-lg border border-edge bg-paper shadow-xl divide-y divide-edge animate-menu-in origin-top-right">
-          {docked.length === 0 ? (
-            <p className="p-4 text-xs text-ink-muted">Notifications you dismiss show up here.</p>
-          ) : (
-            docked.map((n) => (
-              <div key={n.id} className="p-4">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{n.kicker}</p>
-                <p className="text-sm font-semibold text-ink mb-1">{n.title}</p>
-                <p className="text-xs text-ink-secondary mb-2">{n.description}</p>
-                <ActionLink action={n.action} />
-              </div>
-            ))
-          )}
+          <DockedList docked={docked} onNavigate={() => setOpen(false)} />
         </div>
       )}
     </div>
   );
+}
+
+// The same list in the mobile menu, where it expands in place.
+export function MobileNotificationsRow({ onNavigate }: { onNavigate: () => void }) {
+  const dismissed = useDismissed();
+  if (!dismissed) return null;
+  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id));
+  return (
+    <details>
+      <summary
+        className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium
+                   text-ink-secondary hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+      >
+        <span className="w-4.5 h-4.5 shrink-0 flex items-center justify-center text-ink-muted">
+          <BellIcon />
+        </span>
+        <span className="flex-1 text-left">Notifications</span>
+        <span className="text-xs font-mono text-ink-muted">{docked.length}</span>
+      </summary>
+      <div className="divide-y divide-edge">
+        <DockedList docked={docked} onNavigate={onNavigate} />
+      </div>
+    </details>
+  );
+}
+
+function BellIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+    </svg>
+  );
+}
+
+function DockedList({ docked, onNavigate }: { docked: AppNotification[]; onNavigate: () => void }) {
+  if (docked.length === 0) return <p className="p-4 text-xs text-ink-muted">Notifications you dismiss show up here.</p>;
+  return docked.map((n) => (
+    <div key={n.id} className="p-4">
+      <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{n.kicker}</p>
+      <p className="text-sm font-semibold text-ink mb-1">{n.title}</p>
+      <p className="text-xs text-ink-secondary mb-2">{n.description}</p>
+      <ActionLink action={n.action} onClick={onNavigate} />
+    </div>
+  ));
 }
