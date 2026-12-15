@@ -29,15 +29,18 @@ function startScheduler() {
   cron.schedule('* 3-22 * * *', () => backfillWorkdayDetails()
     .catch((err) => logger.error(`Workday details backfill failed: ${err.message}`)), { timezone: 'UTC', noOverlap: true });
 
-  // Publishes the LinkedIn posts the digest queued, as their times come.
-  if (linkedin.enabled()) {
-    cron.schedule('*/10 * * * *', () => linkedin.postDue(store.getPool())
-      .catch((err) => logger.error(`LinkedIn posting failed: ${err.message}`)));
-    logger.info('LinkedIn posting is on');
-  }
-
   logger.info('Scheduler is running. Press Ctrl+C to stop.');
   return task;
 }
 
-module.exports = { startScheduler };
+// Publishes the LinkedIn posts the digest queued, as their times come. Apart
+// from startScheduler so it starts before the startup scrape, which can take
+// hours (2026-12-14: 8 h, and it cost the 21:00 IST post).
+function startPosting() {
+  if (!linkedin.enabled()) return;
+  cron.schedule('*/10 * * * *', () => linkedin.postDue(store.getPool())
+    .catch((err) => logger.error(`LinkedIn posting failed: ${err.message}`)));
+  logger.info('LinkedIn posting is on');
+}
+
+module.exports = { startScheduler, startPosting };
