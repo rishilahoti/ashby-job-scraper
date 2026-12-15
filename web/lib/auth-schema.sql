@@ -99,3 +99,13 @@ CREATE TABLE IF NOT EXISTS survey_responses
   score SMALLINT NOT NULL CHECK (score BETWEEN 1 AND 5),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- /feedback form (web/app/api/feedback/route.ts). email is the account's when
+-- signed in, otherwise whatever the sender typed, if anything.
+CREATE TABLE IF NOT EXISTS feedback
+(
+  id SERIAL PRIMARY KEY,
+  email TEXT,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

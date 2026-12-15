@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHANGELOG, NOTIFICATIONS, SPONSOR_ID, parseDismissed, visibleNotifications } from "./changelog.ts";
+import { CHANGELOG, FEEDBACK_ID, NOTIFICATIONS, SPONSOR_ID, parseDismissed, visibleNotifications } from "./changelog.ts";
 
 test("every entry has a non-empty title and description", () => {
   for (const entry of CHANGELOG) {
@@ -9,9 +9,10 @@ test("every entry has a non-empty title and description", () => {
   }
 });
 
-test("notifications: announced changelog entries first, sponsor last, ids unique", () => {
+test("notifications: feedback first, then announced changelog entries, sponsor last, ids unique", () => {
   assert.equal(NOTIFICATIONS.at(-1)!.id, SPONSOR_ID);
-  for (const n of NOTIFICATIONS.slice(0, -1)) {
+  assert.equal(NOTIFICATIONS[0].id, FEEDBACK_ID);
+  for (const n of NOTIFICATIONS.slice(1, -1)) {
     assert.ok(CHANGELOG.some((e) => e.id === n.id), `${n.id} is not a changelog entry`);
     assert.ok(n.title.length > 0);
   }
