@@ -15,8 +15,10 @@ function timeLimit(promise, ms) {
 // Hosts that rate-limit by IP, and the gap every request to them keeps, from
 // any caller. YC's Cloudflare allows a burst of ~60, then about one request
 // per 4-5 s (probed from the A1 2026-12-14); at 16 boards in flight it 429ed
-// ~750 of its 1,442 boards every night.
-const HOST_GAP_MS = { 'www.ycombinator.com': 5000 };
+// ~750 of its 1,442 boards every night. Wellfound blocks for minutes above ~40 a
+// minute (513 boards failed 2026-12-14, the first run without YC's boards slowing
+// the shared pool down); nights at ~24 a minute had one or two 429s.
+const HOST_GAP_MS = { 'www.ycombinator.com': 5000, 'wellfound.com': 2500 };
 const nextSlot = new Map();
 
 async function paceHost(url) {

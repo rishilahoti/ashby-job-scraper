@@ -7,7 +7,6 @@ const REGISTRY_PATH = path.resolve(__dirname, 'registry.json');
 const SUPPORTED_SOURCES = Object.keys(ADAPTERS);
 // `start` runs the pipeline on every container restart; this gate is what
 // stops those runs re-scraping companies the nightly run just did.
-const FREQUENCY_HOURS = 12;
 
 function loadRegistry() {
   const raw = fs.readFileSync(REGISTRY_PATH, 'utf-8');
@@ -113,6 +112,9 @@ function weekday(key) {
   return sum % 7;
 }
 
+// Due = not scraped yet this UTC day. So the nightly run (00:00 UTC) covers every
+// board and a restart only what that run missed. It was "not in the last 12 h":
+// a restart the afternoon before left the 2026-12-15 night 658 of 25K boards.
 function getDueCompanies(companiesLastScraped, allCompanies, now = Date.now()) {
   const today = Math.floor(now / (24 * 60 * 60 * 1000)) % 7;
 
@@ -122,7 +124,7 @@ function getDueCompanies(companiesLastScraped, allCompanies, now = Date.now()) {
     if (!lastScraped) return true;
     const elapsed = (now - new Date(lastScraped).getTime()) / (1000 * 60 * 60);
     if (elapsed >= DEAD_AFTER_HOURS) return weekday(key) === today;
-    return elapsed >= FREQUENCY_HOURS;
+    return new Date(lastScraped).getTime() < new Date(now).setUTCHours(0, 0, 0, 0);
   });
 }
 

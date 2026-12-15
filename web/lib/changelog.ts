@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "every-board-every-night",
+    date: "2026-12-15",
+    title: "Every job board is checked every night again",
+    description:
+      "On December 15 the nightly update skipped most job boards because they had been read the afternoon before. It now covers every board each night. Wellfound pages are read at a pace Wellfound allows, after about a third of them failed for a day, and the search for new companies gets through its whole list.",
+  },
+  {
     id: "notification-dock",
     date: "2026-12-14",
     title: "Dismissed notifications stay under the bell",

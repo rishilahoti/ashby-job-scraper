@@ -97,7 +97,7 @@ node index.js discover --source greenhouse
 node index.js discover --source ashby --dry-run   # preview without writing
 ```
 
-Runs daily via `.github/workflows/discover.yml`. Lever isn't included here — it blocks Common Crawl's bot in its own `robots.txt`, so there's no free crawl index to query for it; new Lever companies currently need a manual `site:jobs.lever.co` search-engine query and a CLI `add`.
+Runs daily via `.github/workflows/discover.yml`: Y Combinator every day, each other source once a week. Lever isn't included here — it blocks Common Crawl's bot in its own `robots.txt`, so there's no free crawl index to query for it; new Lever companies currently need a manual `site:jobs.lever.co` search-engine query and a CLI `add`.
 
 ### Via the Web UI
 
