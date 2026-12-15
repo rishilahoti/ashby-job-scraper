@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { NOTIFICATIONS, visibleNotifications, type AppNotification } from "@/lib/changelog";
 import SurveyCard, { useSurveyOpen } from "@/components/SurveyCard";
@@ -17,7 +18,9 @@ const BUTTON = "text-xs text-ink-muted hover:text-ink transition-colors cursor-p
 export default function NotificationStack() {
   const dismissed = useDismissed();
   const [surveyOpen, closeSurvey] = useSurveyOpen();
-  if (!dismissed) return null;
+  const pathname = usePathname();
+  // On a phone the card would cover the feedback form it links to.
+  if (!dismissed || pathname === "/feedback") return null;
   const items = visibleNotifications(dismissed);
   if (items.length === 0 && !surveyOpen) return null;
 

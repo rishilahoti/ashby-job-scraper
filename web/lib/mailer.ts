@@ -4,7 +4,7 @@ import { smtpTransport } from "../../src/utils/smtp.js";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://ashbyhq-scraper.vercel.app";
 
 // Throws on failure; callers that must not fail catch it themselves.
-async function send(to: string, message: { subject: string; text: string; html: string }): Promise<void> {
+async function send(to: string, message: { subject: string; text: string; html?: string }): Promise<void> {
   const transport = smtpTransport();
   if (!transport) {
     throw new Error("Email is not configured — set EMAIL_SERVER_HOST, EMAIL_SERVER_USER, and EMAIL_SERVER_PASSWORD.");
@@ -60,9 +60,10 @@ export async function sendWelcomeEmail(to: string, name: string | null): Promise
 }
 
 // Best effort: a mail problem never fails the request that triggered it.
+// Plain text only: the text can hold what visitors typed, which must not become HTML.
 async function notifyAdmin(subject: string, text: string): Promise<void> {
   try {
-    await send(process.env.SIGNUP_NOTIFY_EMAIL || "rishilahoti99@gmail.com", { subject, text, html: `<p>${text}</p>` });
+    await send(process.env.SIGNUP_NOTIFY_EMAIL || "rishilahoti99@gmail.com", { subject, text });
   } catch (err) {
     console.error(`Admin notification "${subject}" failed`, err);
   }
@@ -70,6 +71,9 @@ async function notifyAdmin(subject: string, text: string): Promise<void> {
 
 export const notifyAdminOfSurveyResponse = (score: number, total: number, email: string | null) =>
   notifyAdmin(`Survey: ${score}/5`, `${email ?? "Someone not signed in"} answered the pay survey: ${score}/5 (response ${total} of 100).`);
+
+export const notifyAdminOfFeedback = (message: string, email: string | null) =>
+  notifyAdmin(`Feedback from ${email ?? "someone not signed in"}`, message);
 
 export const notifyAdminOfNewSignup = (email: string) =>
   notifyAdmin(`New signup: ${email}`, `${email} just signed up for Ashby Jobs.`);

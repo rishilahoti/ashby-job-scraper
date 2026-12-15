@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "feedback-form",
+    date: "2026-12-15",
+    title: "Tell us what to build next",
+    description:
+      "There's now a feedback page for what you'd like added or changed. You don't need an account, and your email is optional.",
+  },
+  {
     id: "every-board-every-night",
     date: "2026-12-15",
     title: "Every job board is checked every night again",
@@ -218,6 +225,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 
 export const SPONSOR_URL = "https://github.com/sponsors/rishilahoti";
 export const SPONSOR_ID = "sponsor";
+export const FEEDBACK_ID = "feedback";
 
 export interface AppNotification {
   id: string;
@@ -237,6 +245,13 @@ const shortDate = (iso: string) =>
 // The notification stack, top first. The sponsor card goes last and never
 // fully disappears: once dismissed it lives on as the nav bar's Sponsor button.
 export const NOTIFICATIONS: AppNotification[] = [
+  {
+    id: FEEDBACK_ID,
+    kicker: "Your say",
+    title: "What should we build next?",
+    description: "Tell us what you'd like added or changed. It takes a minute, no account needed.",
+    action: { label: "Give feedback", href: "/feedback" },
+  },
   ...ANNOUNCED_IDS.map((id) => {
     const entry = CHANGELOG.find((e) => e.id === id)!;
     return {

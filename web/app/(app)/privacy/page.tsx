@@ -15,7 +15,7 @@ export default function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="font-display text-xl font-bold tracking-tight mb-2">Privacy policy</h1>
-      <p className="text-xs text-ink-muted mb-6">Last updated October 30, 2026</p>
+      <p className="text-xs text-ink-muted mb-6">Last updated December 15, 2026</p>
 
       <p className={P}>
         Ashby Jobs (jobs.whatrunsindia.com) lists public job postings from company career pages. You can
@@ -45,6 +45,12 @@ export default function PrivacyPage() {
         it. We don&apos;t save the resume.
       </p>
 
+      <h2 className={H2}>Feedback</h2>
+      <p className={P}>
+        If you send us feedback, we store your message. If you&apos;re signed in, we store your
+        account&apos;s email address with it; if not, only the address you choose to enter.
+      </p>
+
       <h2 className={H2}>Cookies</h2>
       <p className={P}>
         We set a sign-in cookie when you sign in, and a random survey cookie if you answer our one-question
@@ -55,8 +61,8 @@ export default function PrivacyPage() {
       <h2 className={H2}>IP addresses</h2>
       <p className={P}>
         To stop abuse, we count requests per IP address when you request a sign-in code, add a
-        company, read your years of experience, or answer the survey. Those counts are deleted after
-        about a day.
+        company, read your years of experience, answer the survey, or send feedback. Those counts are
+        deleted after about a day.
       </p>
 
       <h2 className={H2}>Advertising</h2>
