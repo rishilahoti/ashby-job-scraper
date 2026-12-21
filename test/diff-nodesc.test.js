@@ -33,3 +33,17 @@ test('a no-description job is skipped on most runs and retried on some', async (
     Math.random = random;
   }
 });
+
+test('a job skipped for budget is retried next run, not 1 in 7', async () => {
+  const { getContentHashesForCompany } = require('../src/store');
+  const random = Math.random;
+  require('../src/store').getContentHashesForCompany = async () => new Map([['w-1', 'h:nottried']]);
+  try {
+    Math.random = () => 0.9;
+    await detectChanges([job()], 'Acme', 'wellfound', 'acme');
+    assert.equal(calls.fetched, 2);
+  } finally {
+    Math.random = random;
+    require('../src/store').getContentHashesForCompany = getContentHashesForCompany;
+  }
+});

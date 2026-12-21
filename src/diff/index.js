@@ -22,16 +22,20 @@ const NO_DESCRIPTION = ':nodesc';
 // pages with no JobPosting on 2026-12-21), and at Wellfound's 2.5 s pace
 // retrying all of them nightly took 75 of its lane's 157 minutes.
 const NO_DESCRIPTION_RETRY = 1 / 7;
+const NOT_TRIED = ':nottried';
 
 async function addDescription(job, adapter, budget) {
   if (job.description || !adapter?.fetchDescription) return;
-  if (budget.left > 0) {
-    budget.left--;
-    try {
-      job.description = await adapter.fetchDescription(job);
-    } catch (err) {
-      logger.debug(`No description for ${job.jobUrl}: ${err.message}`);
-    }
+  // Over the budget: not tried, so a different marker keeps it due next run.
+  if (budget.left <= 0) {
+    job.contentHash += NOT_TRIED;
+    return;
+  }
+  budget.left--;
+  try {
+    job.description = await adapter.fetchDescription(job);
+  } catch (err) {
+    logger.debug(`No description for ${job.jobUrl}: ${err.message}`);
   }
   if (!job.description) job.contentHash += NO_DESCRIPTION;
 }
