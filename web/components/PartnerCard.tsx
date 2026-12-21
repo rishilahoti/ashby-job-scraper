@@ -1,10 +1,11 @@
 import Image from "next/image";
-import { Kalam, Montserrat } from "next/font/google";
+import localFont from "next/font/local";
 import { PARTNER } from "@/lib/partner";
 
-// The partner's own type, loaded only where this card is used.
-const sans = Montserrat({ subsets: ["latin"], weight: ["500", "700"] });
-const script = Kalam({ subsets: ["latin"], weight: "700" });
+// The partner's own type, loaded only where this card is used. Latin subsets stored in ./fonts, like
+// the home page's: next/font/google can fail the build when Google answers with /l/font?kit= URLs.
+const sans = localFont({ src: "./fonts/montserrat-latin.woff2", weight: "500 700", display: "swap" });
+const script = localFont({ src: "./fonts/kalam-bold-latin.woff2", weight: "700", display: "swap" });
 
 // Always dark, whatever the site theme: it's the partner's creative.
 // "compact" fits the 320px notification stack and the bell's list; "banner"

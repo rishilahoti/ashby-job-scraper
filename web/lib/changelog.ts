@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-22",
     title: "A sponsored card from Zapply",
     description:
-      "For two weeks, a card from our first sponsor, Zapply, stays on top of the notifications, under the bell, and at the top of this page. It's marked as sponsored. Dismiss it and it's gone until the next day. Sponsors help pay for the servers that read the job boards every night.",
+      "For two weeks, a card from our first sponsor, Zapply, stays on top of the notifications, under the bell, and at the top of this page. It's marked as sponsored. Dismissing it clears it from the notifications until the next day; it stays under the bell. Sponsors help pay for the servers that read the job boards every night.",
   },
   {
     id: "feedback-form",
