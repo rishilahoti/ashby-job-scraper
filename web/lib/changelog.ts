@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "zapply-partner",
+    date: "2026-12-22",
+    title: "A sponsored card from Zapply",
+    description:
+      "For two weeks, a card from our first sponsor, Zapply, stays on top of the notifications, under the bell, and at the top of this page. It's marked as sponsored. Dismissing it clears it from the notifications until the next day; it stays under the bell. Sponsors help pay for the servers that read the job boards every night.",
+  },
+  {
     id: "feedback-form",
     date: "2026-12-15",
     title: "Tell us what to build next",

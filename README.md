@@ -1,3 +1,7 @@
+[![Apply to jobs in seconds with Zapply](apply-faster-banner.png)](https://app.zapply.jobs/onboarding/?ref=github-cta-rishilahoti)
+
+<p align="right"><sub>Sponsored by Zapply</sub></p>
+
 # Ashby Jobs
 
 A production-grade system that scrapes public job listings from 15 sources (Ashby, Greenhouse, Lever, Workday, SmartRecruiters, Y Combinator, Wellfound and more) — 850K+ open jobs from 23,000+ companies, live at [jobs.whatrunsindia.com](https://jobs.whatrunsindia.com) — persists them in PostgreSQL, tracks changes over time, and surfaces actionable opportunities through a Next.js frontend with intelligent scoring.

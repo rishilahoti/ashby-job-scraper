@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { CHANGELOG } from "@/lib/changelog";
+import PartnerCard from "@/components/PartnerCard";
+import { partnerLive } from "@/lib/partner";
 
 // Cloudflare caches this page and deploys don't purge it: without this, Next's 1-year s-maxage
 // would keep each deploy's new entries hidden at the edge.
@@ -14,6 +16,11 @@ export default function ChangelogPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="font-display text-xl font-bold tracking-tight mb-6">Changelog</h1>
+      {partnerLive() && (
+        <div className="mb-8">
+          <PartnerCard variant="banner" />
+        </div>
+      )}
       <div className="space-y-6">
         {CHANGELOG.map((entry) => (
           <div key={entry.id} className="pb-6 border-b border-edge last:border-0">
