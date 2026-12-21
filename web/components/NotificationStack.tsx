@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { NOTIFICATIONS, visibleNotifications, type AppNotification } from "@/lib/changelog";
 import SurveyCard, { useSurveyOpen } from "@/components/SurveyCard";
+import PartnerCard from "@/components/PartnerCard";
 import { dismissNotifications, useDismissed } from "@/lib/notification-store";
+import { partnerDismissId, partnerLive } from "@/lib/partner";
 import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 
 const ACTION = "text-xs font-medium text-signal hover:text-signal/80 transition-colors";
@@ -22,26 +24,33 @@ export default function NotificationStack() {
   // On a phone the card would cover the feedback form it links to.
   if (!dismissed || pathname === "/feedback") return null;
   const items = visibleNotifications(dismissed);
-  if (items.length === 0 && !surveyOpen) return null;
+  const partner = partnerLive() && !dismissed.has(partnerDismissId());
+  if (items.length === 0 && !surveyOpen && !partner) return null;
 
-  // The survey, when due, sits on top of the stack; the cards behind it wait.
-  const top = surveyOpen ? null : items[0];
-  const rest = surveyOpen ? items : items.slice(1);
+  // A live partner card is pinned on top; under it the survey, when due, sits
+  // on top of the rest. The cards behind wait.
+  const top = partner || surveyOpen ? null : items[0];
+  const rest = top ? items.slice(1) : items;
+  const behind = rest.length + (partner && surveyOpen ? 1 : 0);
   const dismissTop = () => top && dismissNotifications([top.id]);
   const dismissAll = () => dismissNotifications(items.map((n) => n.id));
 
   return (
     <section aria-label="Notifications" className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)]">
       <div className="relative isolate">
-        {rest.slice(0, 2).map((n, i) => (
+        {Array.from({ length: Math.min(behind, 2) }, (_, i) => (
           <div
-            key={n.id}
+            key={i}
             aria-hidden
             className="absolute inset-0 -z-10 origin-top rounded-lg border border-edge bg-paper shadow-md transition-transform duration-300"
             style={{ transform: `translateY(${-(i + 1) * 8}px) scale(${1 - (i + 1) * 0.05})` }}
           />
         ))}
-        {!top ? (
+        {partner ? (
+          <div className="animate-menu-in">
+            <PartnerCard onDismiss={() => dismissNotifications([partnerDismissId()])} />
+          </div>
+        ) : !top ? (
           <SurveyCard onClose={closeSurvey} />
         ) : (
         <div key={top.id} className="rounded-lg border border-edge bg-paper shadow-xl p-4 animate-menu-in">
@@ -90,20 +99,21 @@ export function NotificationBell() {
   useCloseOnOutside(ref, open, setOpen);
   if (!dismissed) return null;
   const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id));
+  const count = docked.length + (partnerLive() ? 1 : 0);
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={`Dismissed notifications (${docked.length})`}
+        aria-label={`Dismissed notifications (${count})`}
         aria-expanded={open}
         title="Dismissed notifications"
         className="relative flex items-center justify-center w-7 h-7 ml-1 rounded text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
       >
         <BellIcon />
-        {docked.length > 0 && (
+        {count > 0 && (
           <span className="absolute -top-0.5 -right-0.5 min-w-3.5 h-3.5 px-0.5 rounded-full bg-signal text-paper text-[9px] font-mono leading-3.5 text-center">
-            {docked.length}
+            {count}
           </span>
         )}
       </button>
@@ -131,7 +141,7 @@ export function MobileNotificationsRow({ onNavigate }: { onNavigate: () => void 
           <BellIcon />
         </span>
         <span className="flex-1 text-left">Notifications</span>
-        <span className="text-xs font-mono text-ink-muted">{docked.length}</span>
+        <span className="text-xs font-mono text-ink-muted">{docked.length + (partnerLive() ? 1 : 0)}</span>
       </summary>
       <div className="divide-y divide-edge">
         <DockedList docked={docked} onNavigate={onNavigate} />
@@ -148,14 +158,21 @@ function BellIcon() {
   );
 }
 
+// A live partner card stays pinned on top here too, dismissed or not.
 function DockedList({ docked, onNavigate }: { docked: AppNotification[]; onNavigate: () => void }) {
-  if (docked.length === 0) return <p className="p-4 text-xs text-ink-muted">Notifications you dismiss show up here.</p>;
-  return docked.map((n) => (
+  const partner = partnerLive() && (
+    <div key="partner" className="p-2">
+      <PartnerCard onNavigate={onNavigate} />
+    </div>
+  );
+  if (docked.length === 0)
+    return partner || <p className="p-4 text-xs text-ink-muted">Notifications you dismiss show up here.</p>;
+  return [partner, ...docked.map((n) => (
     <div key={n.id} className="p-4">
       <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{n.kicker}</p>
       <p className="text-sm font-semibold text-ink mb-1">{n.title}</p>
       <p className="text-xs text-ink-secondary mb-2">{n.description}</p>
       <ActionLink action={n.action} onClick={onNavigate} />
     </div>
-  ));
+  ))];
 }
