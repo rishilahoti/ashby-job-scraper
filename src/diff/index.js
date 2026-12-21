@@ -16,18 +16,26 @@ const EVENT_TYPES = {
 const MAX_DETAIL_FETCHES_PER_BOARD = 150;
 
 // Marks a job stored without its description, so its hash never matches and
-// the next run tries again.
+// a later run tries again.
 const NO_DESCRIPTION = ':nodesc';
+// Share of those jobs retried per run. Some never get one (1,802 Wellfound
+// pages with no JobPosting on 2026-12-21), and at Wellfound's 2.5 s pace
+// retrying all of them nightly took 75 of its lane's 157 minutes.
+const NO_DESCRIPTION_RETRY = 1 / 7;
+const NOT_TRIED = ':nottried';
 
 async function addDescription(job, adapter, budget) {
   if (job.description || !adapter?.fetchDescription) return;
-  if (budget.left > 0) {
-    budget.left--;
-    try {
-      job.description = await adapter.fetchDescription(job);
-    } catch (err) {
-      logger.debug(`No description for ${job.jobUrl}: ${err.message}`);
-    }
+  // Over the budget: not tried, so a different marker keeps it due next run.
+  if (budget.left <= 0) {
+    job.contentHash += NOT_TRIED;
+    return;
+  }
+  budget.left--;
+  try {
+    job.description = await adapter.fetchDescription(job);
+  } catch (err) {
+    logger.debug(`No description for ${job.jobUrl}: ${err.message}`);
   }
   if (!job.description) job.contentHash += NO_DESCRIPTION;
 }
@@ -54,7 +62,9 @@ async function detectChanges(normalizedJobs, company, source, slug, partial = fa
   const ordered = [...normalizedJobs].sort((a, b) => retryKey.get(a.jobId) - retryKey.get(b.jobId));
 
   for (const job of ordered) {
-    if (existingHashes.get(job.jobId) === job.contentHash) {
+    const existing = existingHashes.get(job.jobId);
+    if (existing === job.contentHash
+      || (existing === job.contentHash + NO_DESCRIPTION && Math.random() >= NO_DESCRIPTION_RETRY)) {
       unchanged.push(job);
       continue;
     }
