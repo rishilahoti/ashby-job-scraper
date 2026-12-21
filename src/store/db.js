@@ -322,7 +322,11 @@ async function migrateSchema(p) {
     );
     if (rowCount === 0) break;
   }
-  await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_search ON jobs USING GIN (search_tsv)`);
+  // fastupdate off, as for idx_jobs_active_places: the daytime Workday details
+  // backfill filled the pending list, the update that flushed it hit the 30 s
+  // timeout and rolled back, and every search scanned the list meanwhile (web
+  // pool timeouts, 2026-12-20). Prod switched by hand 2026-12-21.
+  await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_search ON jobs USING GIN (search_tsv) WITH (fastupdate = off)`);
   // The one way web/lib/query.ts matches a search. Evaluating search_tsv @@
   // on a row reads its tsvector from TOAST; the planner doesn't cost that and
   // picked plans doing it for every row (7-15s for common words). This
