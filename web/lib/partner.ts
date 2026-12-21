@@ -4,8 +4,8 @@
 export const PARTNER = {
   id: "partner-zapply",
   name: "Zapply",
-  start: "2026-12-17",
-  end: "2027-01-02", // 14 full days from a Dec 19 publish; move it if that slips
+  start: "2026-12-22", // the day of the "placements are live" notice
+  end: "2027-01-04", // 14 days, Dec 22 through Jan 4
   href: "https://app.zapply.jobs/onboarding/?ref=website-cta-rishilahoti",
   logo: "/partners/zapply-logo.png",
   headline: "Apply to Jobs in",
