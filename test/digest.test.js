@@ -126,6 +126,32 @@ test('buildDigest: only newly broken boards go in the post; long-dead ones only 
   assert.match(onlyDead.text, /→ Nothing new\. Every board that worked yesterday still works/);
 });
 
+test('buildDigest: what needs the reader comes first, and shows in the subject', () => {
+  const quiet = buildDigest(baseData({ boards: { total: 1000, scraped: 979 } }));
+  assert.match(quiet.subject, /^Ashby Jobs daily/);
+  assert.doesNotMatch(quiet.text, /Needs you/);
+
+  // 2026-12-15: 654 of 27,000 boards, and the email looked like any other day's.
+  const short = buildDigest(baseData({ boards: { total: 1000, scraped: 24 } }));
+  assert.match(short.subject, /^Needs you · Ashby Jobs daily/);
+  assert.match(short.text, /== Needs you ==\nOnly 24 of 1,000 job boards were scraped last night/);
+  assert.ok(short.text.indexOf('Needs you ==') < short.text.indexOf('Numbers =='));
+  assert.match(short.html, /Needs you[\s\S]*Only 24 of 1,000[\s\S]*New jobs/);
+
+  const linkedinErrors = [{ target: 'profile', post_at: '2026-10-04T03:30:00Z', error: 'HTTP 401 EXPIRED_ACCESS_TOKEN' }];
+  const failures = Array.from({ length: 60 }, (_, i) => ({ company: `Broke${i}`, error_message: 'HTTP 500', last_ok: new Date('2026-10-04T00:05:00Z') }));
+  const { text } = buildDigest(baseData({ linkedinErrors, failures }));
+  assert.match(text, /== Needs you ==\nLinkedIn profile post due 09:00 IST: HTTP 401 .*token-generator/);
+  assert.equal(text.match(/^Broke\d+: HTTP 500$/gm).length, 40);
+  assert.match(text, /…and 20 more/);
+});
+
+test('buildDigest: a LinkedIn token about to expire is announced', () => {
+  const { subject, text } = buildDigest(baseData({ expiringTokens: [{ target: 'page', on: '2026-10-12' }] }));
+  assert.match(subject, /^Needs you/);
+  assert.match(text, /== Needs you ==\nThe LinkedIn page token expires on 2026-10-12: .*LINKEDIN_PAGE_ACCESS_TOKEN/);
+});
+
 // A draft for baseData() as Groq returns it.
 const goodCopy = () => ({
   hook: '1,234 new jobs since yesterday, from 1,061 companies.',
