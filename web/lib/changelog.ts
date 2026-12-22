@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "faster-broad-search",
+    date: "2026-12-22",
+    title: "Broad searches load again",
+    description:
+      "Searching for a common word like \"engineer\" could take over 20 seconds or come back empty. It now takes a second or two.",
+  },
+  {
     id: "zapply-partner",
     date: "2026-12-22",
     title: "A sponsored card from Zapply",
