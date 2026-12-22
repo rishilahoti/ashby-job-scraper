@@ -75,7 +75,8 @@ async function collectDigestData(pool, { since }) {
     // companies are counted once. Job counts can be summed: each change
     // happens in exactly one run. "New" skips boards added in this window,
     // for the same backlog reason as above: the posts call these jobs "posted
-    // yesterday".
+    // yesterday". By completed_at: a board still being read when a digest goes
+    // out (its 03:10 UTC deadline) has no counts yet and belongs to the next one.
     pool.query(
       `SELECT COUNT(DISTINCT company)::int AS scraped,
               COALESCE(SUM(jobs_inserted) FILTER (WHERE NOT EXISTS (
@@ -83,7 +84,7 @@ async function collectDigestData(pool, { since }) {
               )), 0)::int AS new,
               COALESCE(SUM(jobs_updated), 0)::int AS updated,
               COALESCE(SUM(jobs_removed), 0)::int AS removed
-       FROM scrape_runs WHERE started_at >= $1`,
+       FROM scrape_runs WHERE completed_at >= $1`,
       [since]
     ),
     // Companies whose latest attempt failed. last_ok (last_scraped_at only
@@ -93,7 +94,7 @@ async function collectDigestData(pool, { since }) {
               (SELECT MAX(c.last_scraped_at) FROM companies c WHERE c.name = l.company) AS last_ok
        FROM (
          SELECT DISTINCT ON (company) company, status, error_message
-         FROM scrape_runs WHERE started_at >= $1
+         FROM scrape_runs WHERE completed_at >= $1
          ORDER BY company, started_at DESC
        ) l
        WHERE l.status = 'error'

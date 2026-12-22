@@ -252,8 +252,10 @@ dbTest('digest jobs: only fresh postings on boards tracked before the window', a
     // In an earlier digest already.
     await job('dg-seen', 'DigestOldCo', '2 days', '2 days');
     await pool.query(
-      `INSERT INTO scrape_runs (company, status, jobs_inserted, jobs_updated, jobs_removed) VALUES
-         ('DigestOldCo', 'success', 2, 0, 0), ('DigestNewCo', 'success', 50, 0, 0)`
+      `INSERT INTO scrape_runs (company, status, jobs_inserted, jobs_updated, jobs_removed, started_at, completed_at) VALUES
+         ('DigestOldCo', 'success', 2, 0, 0, NOW(), NOW()), ('DigestNewCo', 'success', 50, 0, 0, NOW(), NOW()),
+         -- Still being read when the last digest went out: this one counts it.
+         ('DigestOldCo', 'success', 3, 0, 0, NOW() - INTERVAL '61 minutes', NOW() - INTERVAL '59 minutes')`
     );
     const since = new Date(Date.now() - 60 * 60 * 1000);
     const data = await collectDigestData(pool, { since });
@@ -261,7 +263,7 @@ dbTest('digest jobs: only fresh postings on boards tracked before the window', a
     assert.deepEqual(ours, ['dg-fresh']);
     // The new board's 50-job backlog isn't counted as new jobs (CI's database
     // has no other scrape runs).
-    assert.equal(data.run.new, 2);
+    assert.equal(data.run.new, 5);
     assert.ok(data.newCompanies.some((c) => c.name === 'DigestNewCo'), 'the new board is still listed as a new company');
   } finally {
     await cleanup();
