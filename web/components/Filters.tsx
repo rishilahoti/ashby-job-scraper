@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { pushQuery } from "@/lib/push-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PROVIDERS } from "@/lib/providers";
 import { parseLocationValues } from "@/lib/location-filter";
 import { EXPERIENCE_OPTIONS } from "@/lib/scoring";
@@ -151,6 +151,13 @@ export default function Filters({
     sort: searchParams.get("sort") || "score",
   };
 
+  // The browser ignores a new defaultValue once someone has typed, so Clear all and Back
+  // left the old text in the box. Not a key: a new box would lose the focus on Enter.
+  const searchBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searchBox.current) searchBox.current.value = current.search;
+  }, [current.search]);
+
   const hasAnyFilter =
     current.search ||
     current.company ||
@@ -171,6 +178,7 @@ export default function Filters({
     >
       {/* Search */}
       <input
+        ref={searchBox}
         type="text"
         placeholder="Search skills, titles, companies..."
         defaultValue={current.search}

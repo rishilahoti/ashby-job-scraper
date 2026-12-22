@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "search-shows-loading",
+    date: "2026-12-23",
+    title: "You can see when a search is running",
+    description:
+      "The list fades while new results load, instead of looking like nothing happened. The search box also empties when you clear the filters.",
+  },
+  {
     id: "search-types-and-places",
     date: "2026-12-23",
     title: "Job types and city names find far more",

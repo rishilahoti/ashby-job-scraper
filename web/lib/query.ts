@@ -342,9 +342,13 @@ export const getUserCount = withStaleFallback(unstable_cache(
 // the ones with the most jobs first. What /api/jobs accepts as ?location=.
 export const getLocations = withStaleFallback(unstable_cache(
   async (): Promise<string[]> => {
+    // Grouped by the whole array first (42K of them for 850K jobs): 1.3 s instead of 5-6,
+    // which every first search after a deploy waits for.
     const { rows } = await query<{ place: string }>(
-      `SELECT place FROM jobs, unnest(places) AS place WHERE is_active = TRUE
-       GROUP BY place ORDER BY COUNT(*) DESC`
+      `SELECT place
+       FROM (SELECT places, COUNT(*) AS jobs FROM jobs WHERE is_active = TRUE GROUP BY places) AS sets,
+            unnest(places) AS place
+       GROUP BY place ORDER BY SUM(jobs) DESC`
     );
     return rows.map((r) => r.place);
   },
