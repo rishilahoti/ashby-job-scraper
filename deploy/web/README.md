@@ -29,8 +29,9 @@ Crontab on this server (`crontab -l`), besides the backup line in `deploy/db/bac
 
 ```
 # New scraper images (build-images.yml pushes :latest); recreates the container only when it changed,
-# then drops the untagged image it replaced.
-*/15 * * * * cd ~/ashby-web && docker compose pull -q scraper && docker compose up -d scraper >/dev/null 2>&1 && docker image prune -f >/dev/null
+# then drops the untagged image it replaced. Not from 23:00 to 03:00 UTC: a restart would cut the nightly
+# scrape short. --no-deps: without it, an edited compose file restarts the database too.
+*/15 3-22 * * * cd ~/ashby-web && docker compose pull -q scraper && docker compose up -d --no-deps scraper >/dev/null 2>&1 && docker image prune -f >/dev/null
 # Every deploy leaves old images and build cache behind (5.8 GB of cache by 2026-11), and every CI run of the
 # other project an unnamed Postgres volume (110 of them, 6 GB, by 2026-12-15). Only unnamed volumes and images no
 # container uses, built over a week ago; a pruned rollback tag is pulled again by deploy.sh's compose up.
@@ -57,7 +58,8 @@ The backup server (the 1 GB Micro) runs no containers; its crontab is `deploy/db
 
 `deploy.sh` and `docker-compose.yml` are copied to the server by hand when they change: the deploy key
 can only run `deploy.sh`, so it can't update either file (on purpose). Ship the image first when a change
-depends on new app code (like a healthcheck route), then copy the files and run `docker compose up -d`.
+depends on new app code (like a healthcheck route), then copy the files and run `docker compose up -d <service>`:
+deploys and the scraper cron only touch their own container, so other changes wait for that.
 
 Cloudflare (zone whatrunsindia.com, host `jobs`): a proxied CNAME to `<tunnel-id>.cfargotunnel.com`, the tunnel's
 ingress `jobs.whatrunsindia.com -> http://web:3000`, Cache Rules for the public pages and `/api/jobs` (they honour

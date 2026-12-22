@@ -27,9 +27,11 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    # The server's journal: a json-file log is erased with its container, on every deploy. Older
+    # logs: journalctl CONTAINER_TAG=ashby-web (or ashby-db); `docker logs` still works.
     logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
+      driver: journald
+      options: { tag: ashby-web }
 
   cloudflared:
     image: cloudflare/cloudflared:2026.10.0
@@ -87,7 +89,9 @@ services:
     # 50 connections, as on the old server: web pool + scraper + a build's prerender fit.
     # Memory: the cgroup limit counts the page cache, so at 2g the 1.2M-row jobs table (heap
     # + indexes ~3 GB hot) was read from disk all night and scrape writes hit the 30 s
-    # statement timeout (2026-12-05/06). max_wal_size: fewer forced checkpoints mid-scrape.
+    # statement timeout (2026-12-05/06), and at 6g the 8.7 GB table didn't fit: a search for a
+    # "quoted phrase" read job texts from disk for 15 s+ (2026-12-22). The server has 24 GB.
+    # max_wal_size: fewer forced checkpoints mid-scrape.
     # work_mem: at the 4MB default a broad search ("engineer", 300K matches) overflowed its bitmap and
     # re-read every match: 45 s+ on one of the web pool's 8 connections, 1 s at 32MB (2026-12-22).
     command: ["postgres", "-c", "shared_buffers=2GB", "-c", "work_mem=32MB", "-c", "max_wal_size=2GB", "-c", "max_connections=50"]
@@ -100,13 +104,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-    mem_limit: 6g
+    mem_limit: 12g
     cpus: 2.0
     pids_limit: 256
     security_opt: [no-new-privileges:true]
     logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
+      driver: journald
+      options: { tag: ashby-db }
   # Visitor analytics with a live "online" count. Reached only through the tunnel (stats.whatrunsindia.com -> http://umami:3000).
   # Secrets live in umami.env on the server (POSTGRES_DB/USER/PASSWORD, DATABASE_URL, APP_SECRET), not in git.
   umami:
