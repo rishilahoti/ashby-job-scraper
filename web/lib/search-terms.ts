@@ -24,15 +24,10 @@ const SHORT_STOPWORDS = new Set([
   "or", "as", "of", "at", "by", "to", "up", "in", "on", "no", "so",
 ]);
 
-// Only the terms FTS actually loses: `+`/`#` are dropped during tokenization
-// (so "C++", "C#", and "C" all collapse to the same "c" lexeme — tokenizer
-// behavior, not fixed by switching dictionaries), and an all-caps acronym
-// spelled like a stopword ("IT") is dropped outright. "it" counts in any case:
-// in a job search it's the field, not the pronoun. Everything else —
-// "AI", "UK", "front-end", "Engineer," — stays on FTS, which also searches
-// description/location and ignores punctuation.
+// The index normalizes C++, C# and F# even in descriptions. Other symbols
+// and acronyms that English search drops still need a literal title match.
 export function isSpecialTerm(raw: string): boolean {
-  if (/[+#]/.test(raw)) return true;
+  if (/[+#]/.test(raw)) return !/\b(c\+\+|[cf]#)/i.test(raw);
   return /^[A-Z]$/.test(raw) || /^it$/i.test(raw) || (/^[A-Z]{2}$/.test(raw) && SHORT_STOPWORDS.has(raw.toLowerCase()));
 }
 
