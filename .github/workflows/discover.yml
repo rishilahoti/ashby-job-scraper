@@ -50,7 +50,10 @@ jobs:
                   done
                   worked=0
                   for s in "${today[@]}"; do
-                      if node index.js discover --source "$s"; then worked=$((worked + 1)); else echo "::warning::discover --source $s failed"; fi
+                      # Wellfound boards take much longer to scrape overnight.
+                      limit=1000
+                      if [[ $s == wellfound ]]; then limit=300; fi
+                      if node index.js discover --source "$s" --verify-limit "$limit"; then worked=$((worked + 1)); else echo "::warning::discover --source $s failed"; fi
                   done
                   if (( worked == 0 )); then echo "::error::every source failed"; exit 1; fi
               env:

@@ -22,9 +22,7 @@ const CDX_DOMAINS = {
 };
 
 // These give each company its own subdomain (acme.recruitee.com) instead of a
-// path slug. Common Crawl indexes only 1-5 CDX pages per domain for them, so
-// every page is read — full coverage, unlike the single capped request the
-// path-based domains above get.
+// path slug.
 const CDX_SUBDOMAIN_DOMAINS = {
   recruitee: 'recruitee.com',
   teamtailor: 'teamtailor.com',
@@ -59,29 +57,30 @@ const VERIFY_DELAY_MS = 300;
 // About half of all requests fail on any day (2026-12), and 4 tries lost 1-4 sources a run.
 const CDX_ATTEMPTS = 8;
 
-async function fetchCdx(url) {
+async function fetchCdx(url, signal) {
   let lastError;
   for (let attempt = 1; attempt <= CDX_ATTEMPTS; attempt++) {
     let waitMs = Math.min(15000 * 2 ** (attempt - 1), 60000);
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal });
       if (res.ok) return await res.text();
       lastError = new Error(`Common Crawl returned HTTP ${res.status}`);
       const retryAfter = Number(res.headers.get('retry-after'));
       if (retryAfter > 0) waitMs = Math.min(retryAfter, 120) * 1000;
     } catch (err) {
+      signal.throwIfAborted();
       lastError = err;
     }
     if (attempt < CDX_ATTEMPTS) {
       logger.warn(`Common Crawl request failed (${lastError.message}); retrying in ${waitMs / 1000}s`);
-      await delay(waitMs);
+      await delay(waitMs, undefined, { signal });
     }
   }
   throw lastError;
 }
 
-async function getLatestCdxIndexId() {
-  const data = JSON.parse(await fetchCdx('https://index.commoncrawl.org/collinfo.json'));
+async function getLatestCdxIndexId(signal) {
+  const data = JSON.parse(await fetchCdx('https://index.commoncrawl.org/collinfo.json', signal));
   return data[0].id;
 }
 
@@ -133,44 +132,48 @@ function slugFromCrawledUrl(source, rawUrl) {
 }
 
 // Common Crawl's CDX API returns newline-delimited JSON, one crawled URL per line.
-async function fetchCandidateSlugs(source, cdxLimit) {
-  const indexId = await getLatestCdxIndexId();
+async function fetchCandidateSlugs(source, cdxLimit = Number.MAX_SAFE_INTEGER) {
+  if (!Number.isSafeInteger(cdxLimit) || cdxLimit < 1) throw new Error('--cdx-limit must be a positive integer');
+  // Two CDX sources, their verification and YC share a 75-minute workflow.
+  const signal = AbortSignal.timeout(20 * 60 * 1000);
+  const indexId = await getLatestCdxIndexId(signal);
   const endpoint = `https://index.commoncrawl.org/${indexId}-index`;
-  const responses = [];
+  const domain = CDX_SUBDOMAIN_DOMAINS[source];
+  const url = domain ? `*.${domain}` : `${CDX_DOMAINS[source]}/*`;
+  const query = new URLSearchParams({ url, output: 'json', fl: 'url' });
+  const { pages } = JSON.parse(await fetchCdx(`${endpoint}?${query}&showNumPages=true`, signal));
+  if (!Number.isSafeInteger(pages) || pages < 0) throw new Error('Invalid Common Crawl page count');
 
-  const subdomainDomain = CDX_SUBDOMAIN_DOMAINS[source];
-  if (subdomainDomain) {
-    const query = new URLSearchParams({ url: `*.${subdomainDomain}`, output: 'json', fl: 'url' });
-    const { pages } = JSON.parse(await fetchCdx(`${endpoint}?${query}&showNumPages=true`));
-    if (pages > MAX_CDX_PAGES) logger.warn(`Reading ${MAX_CDX_PAGES} of ${pages} Common Crawl pages for ${subdomainDomain}`);
-    for (let page = 0; page < Math.min(pages, MAX_CDX_PAGES); page++) {
-      // A page that still fails after retries (Workday's are several MB and
-      // time out) costs only its own candidates, not the whole run's.
-      try {
-        responses.push(await fetchCdx(`${endpoint}?${query}&page=${page}`));
-      } catch (err) {
-        logger.warn(`Skipping Common Crawl page ${page + 1}/${pages} for ${subdomainDomain}: ${err.message}`);
-      }
-    }
-  } else {
-    const url = new URL(endpoint);
-    url.searchParams.set('url', `${CDX_DOMAINS[source]}/*`);
-    url.searchParams.set('output', 'json');
-    url.searchParams.set('limit', cdxLimit);
-    responses.push(await fetchCdx(url));
-  }
-
+  // CDX is alphabetical. Spread reads over the whole index and shift one
+  // page each week so even 29 pages fit in three weekly runs.
+  const count = Math.min(pages, MAX_CDX_PAGES);
+  const week = Math.floor(Date.now() / (7 * 86400000));
   const slugs = new Set();
-  for (const line of responses.join('\n').split('\n')) {
-    if (!line.trim()) continue;
-    let entry;
+  let scanned = 0;
+  for (let i = 0; i < count && scanned < cdxLimit; i++) {
+    const page = pages <= count ? i : (Math.floor(i * pages / count) + week) % pages;
+    let body;
     try {
-      entry = JSON.parse(line);
-    } catch {
+      body = await fetchCdx(`${endpoint}?${query}&page=${page}`, signal);
+    } catch (err) {
+      if (!scanned && (signal.aborted || i === count - 1)) throw err;
+      logger.warn(`Skipping Common Crawl page ${page + 1}/${pages} for ${source}: ${err.message}`);
+      if (signal.aborted) break;
       continue;
     }
-    const slug = slugFromCrawledUrl(source, entry.url);
-    if (slug) slugs.add(slug);
+    for (const line of body.split('\n')) {
+      if (!line.trim()) continue;
+      if (scanned >= cdxLimit) break;
+      scanned++;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const slug = slugFromCrawledUrl(source, entry.url);
+      if (slug) slugs.add(slug);
+    }
   }
   return [...slugs];
 }
@@ -276,7 +279,7 @@ function readSlugFile(file, source) {
   return names;
 }
 
-async function discoverCompanies({ source, cdxLimit = 3000, verifyLimit = 1000, dryRun = false, fromFile }) {
+async function discoverCompanies({ source, cdxLimit, verifyLimit = 1000, dryRun = false, fromFile }) {
   const crawled = CDX_DOMAINS[source] ?? (CDX_SUBDOMAIN_DOMAINS[source] && `*.${CDX_SUBDOMAIN_DOMAINS[source]}`);
   // YC's boards come from its own company directory, not Common Crawl.
   if (fromFile ? !SUPPORTED_SOURCES.includes(source) : !crawled && source !== 'yc') {
@@ -303,6 +306,14 @@ async function discoverCompanies({ source, cdxLimit = 3000, verifyLimit = 1000, 
   const unknown = candidates.filter((s) => !known.has(s.toLowerCase()));
   logger.info(`${unknown.length} are not already tracked — verifying up to ${verifyLimit} of them live`);
 
+  // A rejected slug stays unknown. Avoid spending the same verification
+  // budget on the first alphabetic rejects each week. Keep file order.
+  if (crawled && !fromFile && unknown.length > verifyLimit) {
+    for (let i = 0; i < verifyLimit; i++) {
+      const j = i + Math.floor(Math.random() * (unknown.length - i));
+      [unknown[i], unknown[j]] = [unknown[j], unknown[i]];
+    }
+  }
   const toVerify = unknown.slice(0, verifyLimit);
   const { checked, added } = await verifyAndAdd(toVerify, source, { dryRun, names });
 
@@ -310,4 +321,4 @@ async function discoverCompanies({ source, cdxLimit = 3000, verifyLimit = 1000, 
   return { candidates: candidates.length, unknown: unknown.length, checked, added };
 }
 
-module.exports = { discoverCompanies, slugFromCrawledUrl, readSlugFile };
+module.exports = { discoverCompanies, slugFromCrawledUrl, readSlugFile, fetchCandidateSlugs };
