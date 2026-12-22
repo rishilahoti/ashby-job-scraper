@@ -54,7 +54,8 @@ const SOURCE_REQUESTS = {
     name: (data, jobs) => jobs[0]?.company_name,
   },
   teamtailor: {
-    buildUrl: (slug) => new URL(`https://${slug}.teamtailor.com/jobs.json`),
+    buildUrl: (slug, page) => new URL(`https://${slug}.teamtailor.com/jobs.json?page=${page + 1}&per_page=100`),
+    hasMore: (data) => Boolean(data.next_url),
     extractJobs: (data) => (Array.isArray(data?.items) ? data.items : null),
     name: (data) => data.title,
   },
@@ -100,10 +101,9 @@ const SOURCE_REQUESTS = {
     name: (html, jobs) => jobs[0]?.companyName,
   },
   smartrecruiters: {
-    // Capped at 100 postings (SmartRecruiters' own max `limit`) — fine for the
-    // vast majority of boards; only a handful of very large multi-location
-    // employers exceed it. Add offset-based pagination if that becomes a problem.
-    buildUrl: (slug) => new URL(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100`),
+    // 100 is SmartRecruiters' own max `limit`.
+    buildUrl: (slug, page) => new URL(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100&offset=${page * 100}`),
+    hasMore: (data) => data.offset + data.content.length < data.totalFound,
     extractJobs: (data) => (Array.isArray(data?.content) ? data.content : null),
     name: (data, jobs) => jobs[0]?.company?.name,
   },
@@ -168,7 +168,7 @@ async function readJsonCapped(response, slug, source, parse = JSON.parse) {
 
 // One request/response cycle with the existing retry+backoff policy. Shared by
 // the single-page sources and Workday's paginated loop below.
-async function fetchOnce(url, options, slug, source, { extractJobs, parse = JSON.parse, name }, { maxRetries, timeoutMs }) {
+async function fetchOnce(url, options, slug, source, { extractJobs, parse = JSON.parse, name, hasMore }, { maxRetries, timeoutMs }) {
   let lastError;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -199,7 +199,7 @@ async function fetchOnce(url, options, slug, source, { extractJobs, parse = JSON
         );
       }
 
-      return { jobs, name: name?.(data, jobs) || null };
+      return { jobs, name: name?.(data, jobs) || null, more: Boolean(hasMore?.(data)) };
     } catch (err) {
       // Network failures, timeouts, and bad JSON aren't FetchErrors — treat
       // them as retryable, same as the old "no status code" axios case.
@@ -317,6 +317,10 @@ async function fetchPersonioJobBoard(slug, source, limits) {
   return { jobs, name: null };
 }
 
+// ponytail: 500 jobs a board. Dominos alone lists 25,000 on SmartRecruiters; raise it
+// once the database has room for them.
+const MAX_PAGES = 5;
+
 // { jobs, name, truncated? }. Throws a FetchError (statusCode: the HTTP status, if any).
 // `limits` default to the scraper's; the +Add route, which is public, asks for
 // one try and a shorter timeout.
@@ -331,9 +335,17 @@ async function fetchJobBoard(slug, source = 'ashby', limits = { maxRetries: conf
   }
 
   const options = request.headers ? { headers: request.headers } : {};
-  const board = await fetchOnce(request.buildUrl(slug), options, slug, source, request, limits);
-  logger.info(`Fetched ${board.jobs.length} jobs from ${slug} (${source})`);
-  return board;
+  const jobs = [];
+  let board;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    board = await fetchOnce(request.buildUrl(slug, page), options, slug, source, request, limits);
+    jobs.push(...board.jobs);
+    if (!board.more) break;
+  }
+  logger.info(`Fetched ${jobs.length} jobs from ${slug} (${source})`);
+  // Cut off at the cap: the diff mustn't close the jobs past it. 189 boards read only
+  // to their first 100 jobs closed ~2,000 open ones a weeknight (2026-12-22).
+  return { jobs, name: board.name, truncated: board.more };
 }
 
 module.exports = { fetchJobBoard, FetchError };
