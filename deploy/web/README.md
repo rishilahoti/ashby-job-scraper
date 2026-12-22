@@ -38,6 +38,21 @@ Crontab on this server (`crontab -l`), besides the backup line in `deploy/db/bac
 0 4 * * * docker volume prune -f >/dev/null; docker image prune -af --filter until=168h >/dev/null; docker builder prune -af --filter until=168h >/dev/null
 ```
 
+`deploy/db/health.sh` (also on cron, hourly) emails `EMAIL_FROM` when searches fail or are slow, the disk passes
+80%, or the nightly scrape or its digest is late. It can't report this server being down: that needs Cloudflare's
+Tunnel Health Alert (dashboard, Notifications).
+
+Slow database work is logged (`docker logs ashby-web-db-1`). Set once with `ALTER SYSTEM`, so it lives in the data
+volume and survives a new container, but not a restore into an empty one:
+
+```
+ALTER SYSTEM SET log_min_duration_statement = '5s';
+ALTER SYSTEM SET log_parameter_max_length = 200;  -- a scrape's parameters are whole job descriptions
+ALTER SYSTEM SET log_temp_files = '100MB';
+ALTER SYSTEM SET log_lock_waits = on;
+SELECT pg_reload_conf();
+```
+
 The backup server (the 1 GB Micro) runs no containers; its crontab is `deploy/db/offsite-keep.sh` only.
 
 `deploy.sh` and `docker-compose.yml` are copied to the server by hand when they change: the deploy key

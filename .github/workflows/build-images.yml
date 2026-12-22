@@ -77,6 +77,9 @@ jobs:
                   sarif_file: trivy-results.sarif
 
             - name: Push image
+              # GHCR drops a layer now and then ("unknown blob"). Here a retry sends only what is missing;
+              # a rerun of the job sends everything again and can fail the same way (2026-12-22, twice).
               run: |
-                  docker push ${{ env.REGISTRY }}/${{ github.repository }}-scraper:latest
-                  docker push ${{ env.REGISTRY }}/${{ github.repository }}-scraper:${{ github.sha }}
+                  push() { for i in 1 2 3 4 5; do docker push "$1" && return; sleep 15; done; return 1; }
+                  push ${{ env.REGISTRY }}/${{ github.repository }}-scraper:latest
+                  push ${{ env.REGISTRY }}/${{ github.repository }}-scraper:${{ github.sha }}

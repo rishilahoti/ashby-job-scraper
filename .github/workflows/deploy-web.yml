@@ -100,7 +100,9 @@ jobs:
           sarif_file: trivy-results.sarif
 
       - name: Push image
-        run: docker push "$IMAGE:$GITHUB_SHA"
+        # Retried for the same reason as in build-images.yml: GHCR's "unknown blob".
+        run: |
+          for i in 1 2 3 4 5; do docker push "$IMAGE:$GITHUB_SHA" && exit; sleep 15; done; exit 1
 
   deploy:
     needs: build
