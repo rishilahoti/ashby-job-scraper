@@ -345,3 +345,24 @@ dbTest('batched writes reach every row: touch past one chunk, cleanup in a later
 
   await pool.query(`DELETE FROM jobs WHERE company = 'ChunkCo'`);
 });
+
+dbTest('cleanup keeps closed jobs that someone marked Applied or Ignored', async () => {
+  await initDb();
+  const pool = getPool();
+  const { cleanupOldInactiveJobs } = require('../src/store/jobs');
+  // The web app owns this table (web/lib/auth-schema.sql); initDb doesn't create it.
+  await pool.query(`CREATE TABLE user_job_status ("userId" INTEGER, job_id TEXT, status TEXT)`);
+  try {
+    await pool.query(
+      `INSERT INTO jobs (job_id, company, title, scraped_at, content_hash, is_active, updated_at)
+       SELECT id, 'MarkedCo', 'Engineer', NOW(), 'h', FALSE, NOW() - INTERVAL '40 days' FROM unnest(ARRAY['m-1', 'm-2']) id`
+    );
+    await pool.query(`INSERT INTO user_job_status VALUES (1, 'm-1', 'applied')`);
+    await cleanupOldInactiveJobs(30);
+    const { rows } = await pool.query(`SELECT job_id FROM jobs WHERE company = 'MarkedCo'`);
+    assert.deepEqual(rows.map((r) => r.job_id), ['m-1']);
+  } finally {
+    await pool.query('DROP TABLE user_job_status');
+    await pool.query(`DELETE FROM jobs WHERE company = 'MarkedCo'`);
+  }
+});
