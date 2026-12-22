@@ -57,29 +57,30 @@ const VERIFY_DELAY_MS = 300;
 // About half of all requests fail on any day (2026-12), and 4 tries lost 1-4 sources a run.
 const CDX_ATTEMPTS = 8;
 
-async function fetchCdx(url) {
+async function fetchCdx(url, signal) {
   let lastError;
   for (let attempt = 1; attempt <= CDX_ATTEMPTS; attempt++) {
     let waitMs = Math.min(15000 * 2 ** (attempt - 1), 60000);
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal });
       if (res.ok) return await res.text();
       lastError = new Error(`Common Crawl returned HTTP ${res.status}`);
       const retryAfter = Number(res.headers.get('retry-after'));
       if (retryAfter > 0) waitMs = Math.min(retryAfter, 120) * 1000;
     } catch (err) {
+      signal.throwIfAborted();
       lastError = err;
     }
     if (attempt < CDX_ATTEMPTS) {
       logger.warn(`Common Crawl request failed (${lastError.message}); retrying in ${waitMs / 1000}s`);
-      await delay(waitMs);
+      await delay(waitMs, undefined, { signal });
     }
   }
   throw lastError;
 }
 
-async function getLatestCdxIndexId() {
-  const data = JSON.parse(await fetchCdx('https://index.commoncrawl.org/collinfo.json'));
+async function getLatestCdxIndexId(signal) {
+  const data = JSON.parse(await fetchCdx('https://index.commoncrawl.org/collinfo.json', signal));
   return data[0].id;
 }
 
@@ -131,13 +132,16 @@ function slugFromCrawledUrl(source, rawUrl) {
 }
 
 // Common Crawl's CDX API returns newline-delimited JSON, one crawled URL per line.
-async function fetchCandidateSlugs(source, cdxLimit = Infinity) {
-  const indexId = await getLatestCdxIndexId();
+async function fetchCandidateSlugs(source, cdxLimit = Number.MAX_SAFE_INTEGER) {
+  if (!Number.isSafeInteger(cdxLimit) || cdxLimit < 1) throw new Error('--cdx-limit must be a positive integer');
+  // Two CDX sources, their verification and YC share a 75-minute workflow.
+  const signal = AbortSignal.timeout(20 * 60 * 1000);
+  const indexId = await getLatestCdxIndexId(signal);
   const endpoint = `https://index.commoncrawl.org/${indexId}-index`;
   const domain = CDX_SUBDOMAIN_DOMAINS[source];
   const url = domain ? `*.${domain}` : `${CDX_DOMAINS[source]}/*`;
   const query = new URLSearchParams({ url, output: 'json', fl: 'url' });
-  const { pages } = JSON.parse(await fetchCdx(`${endpoint}?${query}&showNumPages=true`));
+  const { pages } = JSON.parse(await fetchCdx(`${endpoint}?${query}&showNumPages=true`, signal));
   if (!Number.isSafeInteger(pages) || pages < 0) throw new Error('Invalid Common Crawl page count');
 
   // CDX is alphabetical. Spread reads over the whole index and shift one
@@ -150,10 +154,11 @@ async function fetchCandidateSlugs(source, cdxLimit = Infinity) {
     const page = pages <= count ? i : (Math.floor(i * pages / count) + week) % pages;
     let body;
     try {
-      body = await fetchCdx(`${endpoint}?${query}&page=${page}`);
+      body = await fetchCdx(`${endpoint}?${query}&page=${page}`, signal);
     } catch (err) {
-      if (i === count - 1 && !scanned) throw err;
+      if (!scanned && (signal.aborted || i === count - 1)) throw err;
       logger.warn(`Skipping Common Crawl page ${page + 1}/${pages} for ${source}: ${err.message}`);
+      if (signal.aborted) break;
       continue;
     }
     for (const line of body.split('\n')) {

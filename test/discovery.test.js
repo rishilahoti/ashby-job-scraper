@@ -93,6 +93,24 @@ test('path discovery reads beyond the first page, deduplicates and honors an exp
   });
   assert.deepEqual(await fetchCandidateSlugs('ashby'), ['alpha', 'zebra']);
   assert.deepEqual(await fetchCandidateSlugs('ashby', 2), ['alpha']);
+  await assert.rejects(fetchCandidateSlugs('ashby', NaN), /cdx-limit/);
+});
+
+test('the source deadline stops page retries and keeps earlier candidates', async (t) => {
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', () => controller.signal);
+  const pages = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === '/collinfo.json') return Response.json([{ id: 'test' }]);
+    if (searchParams.has('showNumPages')) return Response.json({ pages: 10 });
+    pages.push(searchParams.get('page'));
+    if (pages.length === 2) controller.abort();
+    options?.signal.throwIfAborted();
+    return Response.json({ url: 'https://jobs.ashbyhq.com/first' });
+  });
+  assert.deepEqual(await fetchCandidateSlugs('ashby'), ['first']);
+  assert.deepEqual(pages, ['0', '1']);
 });
 
 test('large indexes cover all pages in three weekly runs, with ten page requests per run', async (t) => {
