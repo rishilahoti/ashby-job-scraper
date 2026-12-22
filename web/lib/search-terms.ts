@@ -35,7 +35,11 @@ export function isSpecialTerm(raw: string): boolean {
 // "node" "js", split_compound_words in src/store/db.js); queries must be
 // split the same way or "Node.js" would look for a lexeme no row has.
 export function tsquerySql(params: SqlParam[], text: string): string {
-  return `websearch_to_tsquery('english', split_compound_words(${pushParam(params, text)}))`;
+  // Keep -fullstack as -"full stack" after splitting. Skip already quoted text.
+  const query = text.replace(/"[^"]*"|(^|\s)-([^"\s]+)/g, (match, space, word) =>
+    word ? `${space}-"${word}"` : match
+  );
+  return `websearch_to_tsquery('english', split_compound_words(${pushParam(params, query)}))`;
 }
 
 function escapeRegex(s: string): string {

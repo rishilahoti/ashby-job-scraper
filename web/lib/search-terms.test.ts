@@ -67,6 +67,14 @@ test("buildSearchSql: only excluded words ('-senior') never reads the whole inde
   assert.match(buildSearchSql([], "-senior"), /WHERE querytree\(q\) NOT IN \('', 'T'\)/);
 });
 
+test("exclusions still cover the whole term after splitting compound words", () => {
+  for (const word of ["fullstack", "front-end", "Node.js", "AI/ML", "C++17"]) {
+    const params: (string | number | boolean | string[])[] = [];
+    buildSearchSql(params, `engineer -${word} -"data science" "a -b"`);
+    assert.deepEqual(params, [`engineer -"${word}" -"data science" "a -b"`]);
+  }
+});
+
 test("buildSearchSql: a typed place also finds that place's jobs, on top of the text matches", () => {
   const params: (string | number | boolean | string[])[] = [];
   const sql = buildSearchSql(params, "software engineer india", ["India"]);
