@@ -41,7 +41,7 @@ async function addDescription(job, adapter, budget) {
 }
 
 // `partial`: the board's list was cut off (Workday's page cap), so a job
-// missing from it isn't closed; deactivateUnseenJobs hides it after 3 days.
+// missing from it isn't closed; deactivateUnseenJobs hides it after two weeks.
 async function detectChanges(normalizedJobs, company, source, slug, partial = false) {
   // The board's identity, lowercased the same way here and in the +Add route
   // (SmartRecruiters and Workday slugs keep their case for fetching).

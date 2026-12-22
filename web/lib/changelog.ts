@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "open-workday-jobs-stay",
+    date: "2026-12-23",
+    title: "Open Workday jobs stay listed",
+    description:
+      "On large Workday boards, jobs that were still open could disappear after four days and come back dated as new. They now stay listed for two weeks after we last see them, and keep their original date.",
+  },
+  {
     id: "search-errors-and-old-locations",
     date: "2026-12-23",
     title: "Clearer when a search fails",
