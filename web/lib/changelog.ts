@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "search-errors-and-old-locations",
+    date: "2026-12-23",
+    title: "Clearer when a search fails",
+    description:
+      "If the site is too busy to answer, you now see that and can try again, instead of \"no jobs\". Links with an old or unknown location no longer show jobs from everywhere, and the notification card no longer covers the Prev and Next buttons.",
+  },
+  {
     id: "keep-marked-jobs",
     date: "2026-12-23",
     title: "Your Applied and Ignored jobs stay",
