@@ -97,9 +97,11 @@ const getCanonicalCompanyNamesRecord = withStaleFallback(unstable_cache(
 // scores a title with only some of the words (or any -excluded one) the same
 // 1e-20 as a title with none, so partial title hits never ranked first.
 // strip(): a title that repeats the word ("Engineer II, Engineer III or Senior
-// Engineer") is no better a match; 2,500 of them came before every other job.
+// Engineer") is no better a match; 2,500 of them came before every other job. Not for
+// "quoted phrases": those need the word positions strip() removes.
 function searchRankSql(params: SqlParam[], search: string): string {
-  return `ts_rank(strip(title_tsv), replace(${tsquerySql(params, search)}::text, ' & ', ' | ')::tsquery)`;
+  const titleWords = search.includes('"') ? "title_tsv" : "strip(title_tsv)";
+  return `ts_rank(${titleWords}, replace(${tsquerySql(params, search)}::text, ' & ', ' | ')::tsquery)`;
 }
 
 // The SQL WHERE conditions for a feed query's filters. `places`: every place label.

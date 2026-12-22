@@ -36,11 +36,13 @@ export function employmentTypeSql(
   const titleWords = TITLE_WORDS[type];
   if (titleWords) return { where: `(${stated} OR title ~* ${pushParam(params, titleWords)})` };
 
-  // Full time is what a job that doesn't say usually is: kept, after the ones that do.
+  // Full time is what a job that doesn't say usually is: kept, after the ones that do,
+  // unless its title says something else.
+  const otherTitles = [TITLE_WORDS.PartTime, TITLE_WORDS.Contract, TITLE_WORDS.Intern];
   const others = pushParam(params, spellings.filter((s) => means(s).length > 0 && !means(s).includes(type)));
   return {
     where: `(${stated} OR ((employment_type IS NULL OR employment_type <> ALL(${others}::text[]))
-      AND title !~* ${pushParam(params, TITLE_WORDS.Intern)} AND title !~* ${pushParam(params, TITLE_WORDS.PartTime)}))`,
+      ${otherTitles.map((words) => `AND title !~* ${pushParam(params, words)}`).join(" ")}))`,
     unknownLast: `(${stated}) IS NOT TRUE`,
   };
 }
