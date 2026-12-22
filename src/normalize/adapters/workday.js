@@ -20,6 +20,19 @@ function placeText(raw) {
   return [parts.length === 3 ? parts[1].replace(/-/g, ' ') : '', text].filter(Boolean).join('; ');
 }
 
+// "Posted Today", "Posted Yesterday", "Posted 3 Days Ago", "Posted 30+ Days Ago", as that
+// day's midnight. Half a day for "Today": the nightly scrape reads it just after 00:00 UTC,
+// when "Today" is still the day before in the Americas. Stamped with the scrape time, each
+// night's 20,000 Workday jobs filled the first 16 pages of "Newest first".
+function postedAt(postedOn = '') {
+  const daysAgo = /today/i.test(postedOn) ? 0.5
+    : /yesterday/i.test(postedOn) ? 1
+      : Number(/(\d+)\+? days? ago/i.exec(postedOn)?.[1] ?? 0);
+  const date = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+  if (daysAgo) date.setUTCHours(0, 0, 0, 0);
+  return date.toISOString();
+}
+
 function normalizeJob(raw) {
   // externalPath ("/job/Santa-Clara/Engineer_JR123") has slashes, but jobId
   // must pass /jobs/[jobId] and /api/jobs/batch's ^[a-zA-Z0-9_-]{1,64}$ check.
@@ -41,10 +54,7 @@ function normalizeJob(raw) {
     description: '',
     applyUrl: url,
     jobUrl: url,
-    // Workday's list endpoint only gives relative text ("Posted Today") — falls
-    // back to scrape time, same as every other adapter does when a source omits
-    // a real posted-date field.
-    publishedAt: new Date().toISOString(),
+    publishedAt: postedAt(raw.postedOn),
     contentHash: contentHash(
       raw.title,
       normalizedLocation.location,
@@ -55,7 +65,7 @@ function normalizeJob(raw) {
 }
 
 // A posting's detail record, /wday/cxs/{tenant}/{site}/job/...: its
-// description and its real posting date (the list only has the scrape time).
+// description and its real posting date (the list only has "Posted 3 Days Ago").
 // A failed request throws an error carrying its HTTP `status`.
 async function fetchDetail(jobUrl) {
   const url = new URL(jobUrl);

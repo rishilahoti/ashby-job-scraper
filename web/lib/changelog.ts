@@ -23,6 +23,13 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Full Time, Part Time, Contract and Intern now cover every source, with jobs that don't state a type last under Full Time. Typing a busy city, a country or \"remote\" in the search box also finds the jobs there, so \"software engineer india\" shows more than twice as many.",
   },
   {
+    id: "newest-first-real-dates",
+    date: "2026-12-23",
+    title: "Newest first shows every source",
+    description:
+      "New Workday jobs were dated by when we found them, so they filled the first pages of Newest first. They now carry the day the company posted them.",
+  },
+  {
     id: "open-workday-jobs-stay",
     date: "2026-12-23",
     title: "Open Workday jobs stay listed",
