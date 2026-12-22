@@ -204,11 +204,14 @@ dbTest('job_search_ids reaches rows only through the search index', async () => 
     await client.query('RESET enable_indexscan');
     await client.query('RESET enable_bitmapscan');
 
+    const settings = "SELECT current_setting('cpu_tuple_cost') AS cost, current_setting('plan_cache_mode') AS mode";
+    const original = await client.query(settings);
     before = await stats();
     await client.query(`SELECT count(*) FROM job_search_ids(${q})`);
     const after = await stats();
     assert.equal(after.seq, before.seq, 'job_search_ids must not seq-scan jobs');
     assert.ok(after.gin > before.gin, 'job_search_ids must use idx_jobs_active_search');
+    assert.deepEqual((await client.query(settings)).rows, original.rows, 'search settings must stay local to the function');
   } finally {
     await client.query('ROLLBACK');
     client.release();
