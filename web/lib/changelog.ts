@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-22",
     title: "Broad searches load again",
     description:
-      "Searching for a common word like \"engineer\" could take over 20 seconds or come back empty. It now takes a second or two.",
+      "Searching for a common word like \"engineer\" could take over 20 seconds or come back empty. It now takes a few seconds at most.",
   },
   {
     id: "zapply-partner",
