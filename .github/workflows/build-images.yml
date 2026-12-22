@@ -11,6 +11,7 @@ on:
             - '!web/**'
             - '!md/**'
             - '!**.md'
+            - '!**.png'
             - '!deploy/**'
             - '!.claude/**'
             - '!.github/workflows/**'

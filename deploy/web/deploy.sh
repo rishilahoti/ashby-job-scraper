@@ -30,8 +30,9 @@ set_tag() { grep -v '^WEB_TAG=' .env > .env.tmp || true; printf 'WEB_TAG=%s\n' "
 # Pull before touching .env: a failed pull then leaves the running tag recorded.
 WEB_TAG="$tag" docker compose pull web
 set_tag "$tag"
-# Compose itself fails when the web container is unhealthy; the check below decides what to do.
-docker compose up -d --remove-orphans || echo "compose up reported a problem, checking health" >&2
+# --no-deps: only web, so an edited compose file can't restart the database in a deploy. Compose
+# itself fails when the web container is unhealthy; the check below decides what to do.
+docker compose up -d --no-deps web || echo "compose up reported a problem, checking health" >&2
 
 # Healthy is not enough: a failed `compose up` can leave the old container running (and healthy), and
 # loopback can answer while Cloudflare can't reach the container. /api/health is never cached.
@@ -53,7 +54,7 @@ echo "new image never became healthy and reachable; going back to '${previous:-n
 docker compose logs --tail 40 web >&2 || true
 [ -n "$previous" ] || exit 1
 set_tag "$previous"
-docker compose up -d --remove-orphans || true
+docker compose up -d --no-deps web || true
 if wait_live "$previous"; then
   echo "rolled back to $previous" >&2
 else

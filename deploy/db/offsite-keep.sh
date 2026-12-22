@@ -4,7 +4,7 @@
 # The web server can only write into offsite/ (rrsync -wo -no-del), so nothing it sends is trusted:
 # only today's dump, as a regular file, is moved out of its reach into kept/, under a name and
 # timestamp set here (so it can't pre-empt, replace or backdate a kept copy). Anything else is
-# removed. rsync's in-progress .temp files are left alone. Keeps 8 days.
+# removed. rsync's in-progress .temp files are left alone. Keeps the newest 9.
 set -euo pipefail
 cd ~/db-backups
 mkdir -p kept
@@ -21,4 +21,5 @@ for f in offsite/*; do
     rm -rf -- "$f"
   fi
 done
-find kept -type f -name '*-jobs-*.dump' -mtime +8 -delete
+# By count, not age: when new backups stop arriving, the last good ones stay.
+find kept -type f -name '*-jobs-*.dump' | sort -r | tail -n +10 | xargs -r -d '\n' rm --
