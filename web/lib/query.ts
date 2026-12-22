@@ -202,7 +202,7 @@ export async function getJobs(
   const page = filters.page || 1;
   const limit = Math.min(filters.limit || 40, 100);
   const empty = { data: [], total: 0, page, totalPages: 0 };
-  if (page * limit > MAX_DEPTH) return empty;
+  if ((page - 1) * limit >= MAX_DEPTH) return empty;
   try {
     return await getCachedJobsPage(filters, page, limit);
   } catch (err) {
