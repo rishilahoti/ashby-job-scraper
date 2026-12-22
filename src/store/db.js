@@ -357,12 +357,20 @@ async function migrateSchema(p) {
   const invalid = await p.query("SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('idx_jobs_active_search') AND NOT indisvalid");
   if (invalid.rowCount) await p.query('DROP INDEX CONCURRENTLY idx_jobs_active_search');
   await p.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_active_search ON jobs USING GIN (search_tsv) WITH (fastupdate = off) WHERE is_active`);
-  // Keep the planner from reading every job's out-of-line search vector.
+  // A generic plan underestimates phrase rechecks (4K vs 167K documents for
+  // "product manager"). Cost the out-of-line reads here only, so PostgreSQL
+  // can share large bitmap scans across workers. RETURN QUERY permits that
+  // parallel plan where a SQL set-returning function ran serially.
   await p.query(`
     CREATE OR REPLACE FUNCTION job_search_ids(q tsquery) RETURNS SETOF int
-    LANGUAGE sql STABLE
+    LANGUAGE plpgsql STABLE
     SET enable_seqscan = off
-    AS $$ SELECT id FROM jobs WHERE is_active AND search_tsv @@ q $$
+    SET plan_cache_mode = force_custom_plan
+    SET cpu_tuple_cost = 0.5
+    AS $$
+    BEGIN
+      RETURN QUERY SELECT id FROM jobs WHERE is_active AND search_tsv @@ q;
+    END $$
   `);
   await p.query('DROP INDEX CONCURRENTLY IF EXISTS idx_jobs_search');
 }
