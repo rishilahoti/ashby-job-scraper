@@ -189,6 +189,22 @@ test('workday.normalizeJob keeps jobId route-safe for dotted/accented/long title
   assert.ok(job.jobId.endsWith('_JR-0123456'), 'requisition id must survive the trim');
 });
 
+test('workday.normalizeJob dates a job from "Posted ... Ago", as seen by the scrape just after 00:00 UTC', (t) => {
+  const posted = (postedOn) => normalizeJob('workday', { title: 'x', externalPath: '/job/x_JR-1', postedOn }, 'Acme').publishedAt;
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-23T00:40:00Z') });
+  assert.equal(posted('Posted Today'), '2026-12-22T00:00:00.000Z');
+  assert.equal(posted('Posted Yesterday'), '2026-12-22T00:00:00.000Z');
+  assert.equal(posted('Posted 3 Days Ago'), '2026-12-20T00:00:00.000Z');
+  assert.equal(posted('Posted 30+ Days Ago'), '2026-11-23T00:00:00.000Z');
+  // No date, or a board in another language: the scrape time, as before.
+  assert.equal(posted(undefined), '2026-12-23T00:40:00.000Z');
+  assert.equal(posted('Heute ausgeschrieben'), '2026-12-23T00:40:00.000Z');
+  // A daytime scrape (a restart, "+ Add company"): today is today.
+  t.mock.timers.setTime(new Date('2026-12-23T15:00:00Z').getTime());
+  assert.equal(posted('Posted Today'), '2026-12-23T00:00:00.000Z');
+  assert.equal(posted('Posted Yesterday'), '2026-12-22T00:00:00.000Z');
+});
+
 test('workday.normalizeJob returns null when externalPath is missing', () => {
   assert.equal(normalizeJob('workday', { title: 'No path' }, 'Acme'), null);
 });
