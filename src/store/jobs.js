@@ -302,6 +302,13 @@ async function forIdRanges(fn) {
 // Delete inactive jobs older than retentionDays to keep Neon storage under control.
 async function cleanupOldInactiveJobs(retentionDays = 30) {
   const pool = getPool();
+  // A job someone marked Applied or Ignored stays: their list shows it from this
+  // row, and a third of all marks had lost theirs by 2026-12-22. The web app owns
+  // the table (web/lib/auth-schema.sql), so a scraper-only database has none.
+  const { rows: [{ marks }] } = await pool.query(`SELECT to_regclass('user_job_status') IS NOT NULL AS marks`);
+  const keepMarked = marks
+    ? 'AND NOT EXISTS (SELECT 1 FROM user_job_status m WHERE m.job_id = jobs.job_id)'
+    : '';
   // The deleted jobs' snapshots go in the same statement (135K were left behind by
   // 2026-11). A NOT EXISTS sweep over all snapshots took past the 30 s timeout.
   let rowCount = 0;
@@ -312,6 +319,7 @@ async function cleanupOldInactiveJobs(retentionDays = 30) {
          DELETE FROM jobs
          WHERE id > $2 AND id <= $3
            AND is_active = FALSE AND updated_at < NOW() - ($1 || ' days')::INTERVAL
+           ${keepMarked}
          RETURNING company, job_id
        ), snaps AS (
          DELETE FROM job_snapshots s USING gone g

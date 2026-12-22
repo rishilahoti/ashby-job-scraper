@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "keep-marked-jobs",
+    date: "2026-12-23",
+    title: "Your Applied and Ignored jobs stay",
+    description:
+      "Jobs you marked while signed in used to disappear from your lists about a month after they closed. They now stay, shown as closed.",
+  },
+  {
     id: "faster-broad-search",
     date: "2026-12-22",
     title: "Broad searches load again",
