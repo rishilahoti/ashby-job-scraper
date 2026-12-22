@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "faster-search",
+    date: "2026-12-23",
+    title: "Searches come back faster",
+    description:
+      "Most new searches now take about half as long as before, and the first one after an update to the site no longer keeps you waiting.",
+  },
+  {
     id: "search-shows-loading",
     date: "2026-12-23",
     title: "You can see when a search is running",
