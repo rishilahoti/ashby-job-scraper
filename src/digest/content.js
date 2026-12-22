@@ -189,6 +189,13 @@ function buildJobPosts(data, picked, day) {
   return hooks.map((hook) => `${hook}\n\n${body}`);
 }
 
+// A healthy night gets about 98% of all boards.
+const MIN_SCRAPED = 0.9;
+const NEW_TOKEN = {
+  page: 'it\'s WhatRunsIndia\'s Community Management token; make a new one and set LINKEDIN_PAGE_ACCESS_TOKEN and LINKEDIN_PAGE_TOKEN_EXPIRES in both apps\' env files',
+  profile: 'make a new one at https://www.linkedin.com/developers/tools/oauth/token-generator and set LINKEDIN_ACCESS_TOKEN and LINKEDIN_TOKEN_EXPIRES in the server\'s scraper.env',
+};
+
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function buildDigest(data) {
@@ -199,8 +206,6 @@ function buildDigest(data) {
   const { run, totals, newCompanies, shipped, users } = data;
   const { fresh, stale } = splitFailures(data);
   const dateLabel = data.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-
-  const subject = `Ashby Jobs daily · ${dateLabel} · +${fmt(run.new)} jobs · +${newCompanies.length} companies`;
 
   const numbers = [
     ['New jobs', fmt(run.new)],
@@ -213,6 +218,16 @@ function buildDigest(data) {
   ];
   // IST: the one person reading this is in India.
   const ist = (d) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
+  const { boards, linkedinErrors = [], expiringTokens = [] } = data;
+  const needsYou = [
+    ...(boards && boards.scraped < boards.total * MIN_SCRAPED
+      ? [`Only ${fmt(boards.scraped)} of ${fmt(boards.total)} job boards were scraped last night, so the job numbers are low. The scraper's log on the server says why.`]
+      : []),
+    ...linkedinErrors.map((e) => `LinkedIn ${e.target} post due ${ist(new Date(e.post_at))} IST: ${e.error}${/HTTP 401/.test(e.error) ? ` (the token expired: ${NEW_TOKEN[e.target]})` : ''}`),
+    ...expiringTokens.map((t) => `The LinkedIn ${t.target} token expires on ${t.on}: ${NEW_TOKEN[t.target]}.`),
+  ];
+  const subject = `${needsYou.length ? 'Needs you · ' : ''}Ashby Jobs daily · ${dateLabel} · +${fmt(run.new)} jobs · +${newCompanies.length} companies`;
   // A late digest has a null slot for each post that missed its time (postSlots).
   const when = (i) => (data.postAt ? (data.postAt[i] ? ` · posts itself at ${ist(data.postAt[i])} IST` : ' · not posted automatically') : '');
   const due = (data.postAt || []).slice(0, 1 + jobPosts.length).filter(Boolean);
@@ -230,15 +245,11 @@ function buildDigest(data) {
   if (newCompanies.length > 20) companyLines.push(`…and ${fmt(newCompanies.length - 20)} more`);
   const shippedLines = shipped.map((p) => `#${p.number} ${p.title} · ${p.url}`);
   const failureLines = [
-    ...fresh.map((f) => `${f.company}: ${f.error_message || 'unknown error'}`),
+    ...fresh.slice(0, 40).map((f) => `${f.company}: ${f.error_message || 'unknown error'}`),
+    ...(fresh.length > 40 ? [`…and ${fmt(fresh.length - 40)} more that broke since yesterday`] : []),
     ...(stale.length
       ? [`${stale.length} boards failing for 2+ days (a 404 usually means the company moved job platforms; remove or re-add them): ${listNames(stale.map((f) => f.company), 40)}`]
       : []),
-    // LinkedIn tokens last 60 days; a 401 means it's time for a new one.
-    ...(data.linkedinErrors || []).map((e) => `LinkedIn ${e.target} post due ${ist(new Date(e.post_at))} IST: ${e.error}${!/HTTP 401/.test(e.error) ? ''
-      : e.target === 'page'
-        ? ' (the token expired: it\'s WhatRunsIndia\'s Community Management token; make a new one and set LINKEDIN_PAGE_ACCESS_TOKEN in both apps\' .env)'
-        : ' (the token expired: make a new one at https://www.linkedin.com/developers/tools/oauth/token-generator and set LINKEDIN_ACCESS_TOKEN in the VM\'s scraper.env)'}`),
   ];
 
   const textSection = (title, lines) => (lines.length ? [`== ${title} ==`, ...lines, ''] : []);
@@ -246,6 +257,7 @@ function buildDigest(data) {
     `Ashby Jobs daily digest · ${dateLabel} · day ${day}`,
     `${intro[0].toUpperCase()}${intro.slice(1)}. ${data.copyNote || ''}`.trim(),
     '',
+    ...textSection('Needs you', needsYou),
     ...textSection('Numbers', numbers.map(([k, v]) => `${k}: ${v}`)),
     ...(noJobsNote ? [noJobsNote, ''] : []),
     ...posts.flatMap(([title, body]) => [`== ${title} (copy everything between the lines) ==`, '----------', body, '----------', '']),
@@ -263,6 +275,7 @@ function buildDigest(data) {
   const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:640px;margin:0 auto;color:#292524;font-size:14px;line-height:1.5">
   <h1 style="font-size:20px;margin:0 0 4px">Ashby Jobs daily · ${escapeHtml(dateLabel)}</h1>
   <p style="margin:0 0 16px;color:#78716C">Day ${day} · ${escapeHtml(intro)}${data.copyNote ? `<br>${escapeHtml(data.copyNote)}` : ''}</p>
+  ${list('Needs you', needsYou)}
   <table style="border-collapse:collapse;width:100%">${numbers.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#78716C;white-space:nowrap">${escapeHtml(k)}</td><td style="padding:4px 0;font-weight:600">${escapeHtml(v)}</td></tr>`).join('')}</table>
   ${noJobsNote ? `<p style="margin:16px 0;color:#B45309">${escapeHtml(noJobsNote)}</p>` : ''}
   ${posts.map(([title, body]) => `${h2(title)}<pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;background:#F5F5F4;border-radius:8px;padding:12px;margin:0">${escapeHtml(body)}</pre>`).join('\n  ')}

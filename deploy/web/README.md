@@ -17,6 +17,8 @@ Files on the server (not in git):
   `DATABASE_URL` (the same `@db:5432` value as `web.env`), `CRON_SCHEDULE` (`0 0 * * *`: after 00:00 UTC, since the digest goes out once per UTC day; a full scrape is ~75 min, so it is queued long before the 09:00 IST post), `DIGEST_EMAIL_TO`,
   `EMAIL_SERVER_HOST/PORT/USER/PASSWORD`, `EMAIL_FROM`, `GROQ_API_KEY`, `LINKEDIN_ACCESS_TOKEN`, `LINKEDIN_PAGE_ACCESS_TOKEN` + `LINKEDIN_PAGE_ID`. The last six are
   optional: the digest email, Groq-written LinkedIn copy and LinkedIn posting each stay off while theirs are unset.
+  `LINKEDIN_TOKEN_EXPIRES` and `LINKEDIN_PAGE_TOKEN_EXPIRES` (YYYY-MM-DD, update them with the tokens): the digest
+  asks for a new token from 10 days before.
 - `db.env` (mode 600): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, the same values the scraper
   server's `.env` uses.
 - `deploy.sh`: copied from this folder. It is the only command the GitHub Actions deploy key may run

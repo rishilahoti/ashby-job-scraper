@@ -54,7 +54,7 @@ async function collectDigestData(pool, { since }) {
     ? `base_score + CASE WHEN published_at >= date_trunc('day', NOW()) - INTERVAL '${hours} hours' THEN ${boost} ELSE 0 END`
     : 'base_score';
 
-  const [candidates, run, failures, newCompanies, totals, users, shipped, linkedinErrors] = await Promise.all([
+  const [candidates, run, failures, newCompanies, totals, users, shipped, linkedinErrors, boards] = await Promise.all([
     // Only jobs that newly appeared on a board we already tracked. A company
     // added in this window brings its whole backlog, months-old postings that
     // are new to us but not to job seekers, and Workday and Pinpoint give no
@@ -119,6 +119,13 @@ async function collectDigestData(pool, { since }) {
     // Posts that failed or were skipped since the last digest (src/linkedin).
     pool.query('SELECT target, post_at, error FROM linkedin_posts WHERE error IS NOT NULL AND post_at >= $1 ORDER BY post_at', [since])
       .then((r) => r.rows, () => []),
+    // How much of last night's scrape worked. Not `run`: its window also holds
+    // yesterday's restarts, so a night that did 654 boards showed 24,460.
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE last_scraped_at >= date_trunc('day', NOW(), 'UTC'))::int AS scraped
+       FROM companies`
+    ),
   ]);
 
   return {
@@ -130,6 +137,8 @@ async function collectDigestData(pool, { since }) {
     users,
     shipped,
     linkedinErrors,
+    expiringTokens: linkedin.expiringTokens(),
+    boards: boards.rows[0],
     candidates: candidates.rows,
   };
 }

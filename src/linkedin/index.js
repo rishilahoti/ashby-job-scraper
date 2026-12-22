@@ -20,12 +20,21 @@ const GAP_MS = 6 * 60 * 60 * 1000;
 const MAX_LATE_MS = 60 * 60 * 1000;
 
 const TOKENS = { page: 'LINKEDIN_PAGE_ACCESS_TOKEN', profile: 'LINKEDIN_ACCESS_TOKEN' };
+// When each token ends (YYYY-MM-DD), set by hand with the token: the digest warns ahead.
+const TOKEN_EXPIRES = { page: 'LINKEDIN_PAGE_TOKEN_EXPIRES', profile: 'LINKEDIN_TOKEN_EXPIRES' };
+const EXPIRY_WARNING_MS = 10 * 24 * 60 * 60 * 1000;
 
 // One target, or with none, whether anything posts at all.
 function enabled(target) {
   if (target === 'page') return Boolean(process.env.LINKEDIN_PAGE_ACCESS_TOKEN && process.env.LINKEDIN_PAGE_ID);
   if (target === 'profile') return Boolean(process.env.LINKEDIN_ACCESS_TOKEN);
   return enabled('page') || enabled('profile');
+}
+
+function expiringTokens(now = new Date()) {
+  return Object.entries(TOKEN_EXPIRES)
+    .map(([target, name]) => ({ target, on: process.env[name] }))
+    .filter(({ target, on }) => enabled(target) && new Date(on) - now < EXPIRY_WARNING_MS);
 }
 
 // Today's fixed slots, one per post; a slot already behind `now` is null, and
@@ -139,4 +148,4 @@ async function postDue(pool) {
   logger.info(`Posted to LinkedIn (${post.target}): ${urn}`);
 }
 
-module.exports = { enabled, postSlots, littleText, schedulePosts, postDue };
+module.exports = { enabled, expiringTokens, postSlots, littleText, schedulePosts, postDue };

@@ -238,6 +238,7 @@ dbTest('digest jobs: only fresh postings on boards tracked before the window', a
        ('DigestOldCo', 'digestoldco', 'ashby', NOW() - INTERVAL '2 days'),
        ('DigestNewCo', 'digestnewco', 'workday', NOW())`
   );
+  await pool.query(`UPDATE companies SET last_scraped_at = NOW() WHERE name = 'DigestOldCo'`);
   const job = (jobId, company, created, published) => pool.query(
     `INSERT INTO jobs (job_id, company, title, scraped_at, content_hash, created_at, published_at)
      VALUES ($1, $2, 'Engineer', NOW(), 'h', NOW() - $3::interval, NOW() - $4::interval)`,
@@ -264,6 +265,7 @@ dbTest('digest jobs: only fresh postings on boards tracked before the window', a
     // The new board's 50-job backlog isn't counted as new jobs (CI's database
     // has no other scrape runs).
     assert.equal(data.run.new, 5);
+    assert.ok(data.boards.scraped >= 1 && data.boards.scraped < data.boards.total, JSON.stringify(data.boards));
     assert.ok(data.newCompanies.some((c) => c.name === 'DigestNewCo'), 'the new board is still listed as a new company');
   } finally {
     await cleanup();
