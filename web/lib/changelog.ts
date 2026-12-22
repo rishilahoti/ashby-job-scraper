@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "newest-first-real-dates",
+    date: "2026-12-23",
+    title: "Newest first shows every source",
+    description:
+      "New Workday jobs were dated by when we found them, so they filled the first pages of Newest first. They now carry the day the company posted them.",
+  },
+  {
     id: "open-workday-jobs-stay",
     date: "2026-12-23",
     title: "Open Workday jobs stay listed",
