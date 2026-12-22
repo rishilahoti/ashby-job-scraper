@@ -27,6 +27,46 @@ export function resolveLocations(raw: string, places: string[]): { locations: st
   };
 }
 
+// Only the busiest places: further down are towns named like ordinary words (Mobile, Reading).
+const TYPED_PLACES = 300;
+const SHORT_NAMES = [["usa", "united states"], ["uk", "united kingdom"], ["uae", "united arab emirates"]];
+const FILLER = new Set(["job", "jobs", "in", "at", "near"]);
+
+// A place typed in the search box: "react bangalore" is "react" in Bengaluru (India). The
+// search index holds only a job's short location text, so "india" there missed over half
+// of India's jobs. Null when the text names no place and isn't about remote jobs.
+export function splitPlaces(search: string, places: string[]): { rest: string; places: string[]; remote: boolean } | null {
+  const byName = new Map<string, string>();
+  for (const place of places.slice(0, TYPED_PLACES)) {
+    const name = place.toLowerCase().replace(/ \(.*\)$/, "").replace(/^the /, "");
+    if (!byName.has(name)) byName.set(name, place);
+  }
+  for (const [alt, name] of [...CITY_ALTERNATE_NAMES, ...SHORT_NAMES]) {
+    const place = byName.get(name.toLowerCase());
+    if (place) byName.set(alt, place);
+  }
+
+  const words = search.split(/[\s,]+/).filter(Boolean);
+  const rest: string[] = [];
+  const found = new Set<string>();
+  let remote = false;
+  for (let i = 0; i < words.length; ) {
+    // The longest name first: "New York City" before "New York".
+    const length = [3, 2, 1].find((n) => i + n <= words.length && byName.has(words.slice(i, i + n).join(" ").toLowerCase()));
+    if (length) found.add(byName.get(words.slice(i, i + length).join(" ").toLowerCase())!);
+    else if (words[i].toLowerCase() === "remote") remote = true;
+    else rest.push(words[i]);
+    i += length ?? 1;
+  }
+  if (found.size === 0 && !remote) return null;
+  return {
+    rest: rest.filter((word) => !FILLER.has(word.toLowerCase())).join(" "),
+    // "bangalore india" means the city, not all of India.
+    places: [...found].filter((place) => ![...found].some((other) => other.endsWith(` (${place})`))),
+    remote,
+  };
+}
+
 export function parseLocationValues(value: string | null | undefined): string[] {
   if (!value) return [];
 

@@ -7,6 +7,7 @@ import ScoreBadge from "@/components/ScoreBadge";
 import StatusButton from "@/components/StatusButton";
 import SourceTag from "@/components/SourceTag";
 import { hasContent } from "@/lib/content";
+import { employmentTypes } from "@/lib/employment-type";
 import AdsenseScript from "@/components/AdsenseScript";
 
 // Scraper runs daily, so a day-old render is at most one scrape behind — and
@@ -86,13 +87,8 @@ export default async function JobDetailPage({
 
   if (!job) notFound();
 
-  const employmentTypeMap: Record<string, string> = {
-    FullTime: "FULL_TIME",
-    PartTime: "PART_TIME",
-    Contract: "CONTRACTOR",
-    Intern: "INTERN",
-    Temporary: "TEMPORARY",
-  };
+  const schemaTypes = { FullTime: "FULL_TIME", PartTime: "PART_TIME", Contract: "CONTRACTOR", Intern: "INTERN", Temporary: "TEMPORARY" };
+  const jobTypes = employmentTypes(job.employmentType).map((type) => schemaTypes[type]);
 
   const jobSchema: Record<string, unknown> = {
     "@context": "https://schema.org",
@@ -105,9 +101,7 @@ export default async function JobDetailPage({
     validThrough: estimateValidThrough(job.publishedAt),
     directApply: true,
     url: `${siteUrl}/jobs/${job.jobId}`,
-    ...(job.employmentType && {
-      employmentType: employmentTypeMap[job.employmentType] ?? "FULL_TIME",
-    }),
+    ...(jobTypes.length > 0 && { employmentType: jobTypes }),
     ...(job.remote
       ? {
         jobLocationType: "TELECOMMUTE",
