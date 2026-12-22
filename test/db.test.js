@@ -84,6 +84,41 @@ dbTest('search_tsv splits dotted compound words so a bare search still matches "
   await pool.query(`DELETE FROM jobs WHERE company = 'CompoundTestCo'`);
 });
 
+dbTest('search distinguishes technical terms and internships, including on reopened jobs', async () => {
+  await initDb();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`
+      INSERT INTO jobs (company, job_id, title, description, scraped_at, content_hash) VALUES
+        ('TermsCo', 'cpp', 'AI/ML Intern', 'C++17, ASP.NET and Node.js', now(), 'h'),
+        ('TermsCo', 'sharp', 'Full-stack C# Developer', 'Front-end and backend, C#/.NET', now(), 'h'),
+        ('TermsCo', 'other', 'Internal Audit', 'International, net revenue and C', now(), 'h')
+    `);
+    const matches = async (term) => (await client.query(`
+      SELECT job_id FROM jobs WHERE company = 'TermsCo'
+      AND id IN (SELECT job_search_ids(websearch_to_tsquery('english', split_compound_words($1))))
+      ORDER BY job_id`, [term])).rows.map((r) => r.job_id);
+    for (const term of ['C++', 'c++', 'nodejs', 'AI', 'ML', 'AI/ML', 'intern', 'internships', '"ML intern"']) {
+      assert.deepEqual(await matches(term), ['cpp'], term);
+    }
+    for (const term of ['C#', 'frontend', 'front end', 'back-end', 'fullstack', '"full stack c#"']) {
+      assert.deepEqual(await matches(term), ['sharp'], term);
+    }
+    assert.deepEqual(await matches('.NET'), ['cpp', 'sharp']);
+    assert.deepEqual(await matches('.NET -C#'), ['cpp']);
+    await client.query("UPDATE jobs SET is_active = false WHERE company = 'TermsCo'");
+    assert.deepEqual(await matches('.NET'), []);
+    await client.query("UPDATE jobs SET search_tsv = ''::tsvector, title_tsv = ''::tsvector WHERE company = 'TermsCo'");
+    await client.query("UPDATE jobs SET is_active = true WHERE company = 'TermsCo'");
+    assert.deepEqual(await matches('C++'), ['cpp']);
+    assert.equal((await client.query("SELECT title_tsv @@ to_tsquery('english','internship') AS hit FROM jobs WHERE company = 'TermsCo' AND job_id = 'cpp'")).rows[0].hit, true);
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});
+
 dbTest('upsertJob reports insert vs. update correctly, not "unchanged" for every real update', async () => {
   await initDb();
   const pool = getPool();
@@ -155,7 +190,7 @@ dbTest('job_search_ids reaches rows only through the search index', async () => 
     (await client.query(
       `SELECT
          (SELECT coalesce(sum(seq_scan), 0) FROM pg_stat_xact_user_tables WHERE relname = 'jobs')::int AS seq,
-         pg_stat_get_xact_numscans('idx_jobs_search'::regclass)::int AS gin`
+         pg_stat_get_xact_numscans('idx_jobs_active_search'::regclass)::int AS gin`
     )).rows[0];
   const q = `websearch_to_tsquery('english', 'engineer')`;
   try {
@@ -169,11 +204,14 @@ dbTest('job_search_ids reaches rows only through the search index', async () => 
     await client.query('RESET enable_indexscan');
     await client.query('RESET enable_bitmapscan');
 
+    const settings = "SELECT current_setting('cpu_tuple_cost') AS cost, current_setting('plan_cache_mode') AS mode";
+    const original = await client.query(settings);
     before = await stats();
     await client.query(`SELECT count(*) FROM job_search_ids(${q})`);
     const after = await stats();
     assert.equal(after.seq, before.seq, 'job_search_ids must not seq-scan jobs');
-    assert.ok(after.gin > before.gin, 'job_search_ids must use idx_jobs_search');
+    assert.ok(after.gin > before.gin, 'job_search_ids must use idx_jobs_active_search');
+    assert.deepEqual((await client.query(settings)).rows, original.rows, 'search settings must stay local to the function');
   } finally {
     await client.query('ROLLBACK');
     client.release();

@@ -278,22 +278,32 @@ async function migrateSchema(p) {
   // ranking, so ranking thousands of matches never reads TOAST.
   await p.query(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS search_tsv tsvector`);
   await p.query(`ALTER TABLE jobs ADD COLUMN IF NOT EXISTS title_tsv tsvector`);
-  // Postgres's parser tokenizes "Node.js"/"Vue.js"/"ASP.NET"-shaped text as one
-  // "host"-like lexeme distinct from "node"/"vue"/"asp" — searching the bare
-  // name misses every job whose title only has the dotted form. Splitting on
-  // a letter-dot-letter boundary before to_tsvector gives both a "node" and a
-  // "js" lexeme; decimals ("3.5") and leading dots (".NET") are untouched
-  // since both sides of the dot must be letters.
-  await p.query(`
+  // Use the same spellings in search documents, queries and title ranking.
+  // The English stemmer otherwise folds intern, internal and international together.
+  await p.query(String.raw`
     CREATE OR REPLACE FUNCTION split_compound_words(t text) RETURNS text
-    LANGUAGE sql IMMUTABLE AS $$
-      SELECT regexp_replace(t, '([[:alpha:]])\\.([[:alpha:]])', '\\1 \\2', 'g')
-    $$
+    LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+    BEGIN
+      t := regexp_replace(t, '(?<=[[:alpha:]+#])/(?=[[:alpha:].])', ' ', 'g');
+      IF t ~ '[+#]' THEN
+        t := regexp_replace(t, '\mc\+\+', 'cplusplus ', 'gi');
+        t := regexp_replace(t, '\m([cf])#', '\1sharp ', 'gi');
+      END IF;
+      IF position('.' in t) > 0 THEN
+        t := regexp_replace(t, '\m(asp|vb)\.net\M', '\1 dotnet', 'gi');
+        t := regexp_replace(t, '(?<![[:alnum:]])\.net\M', 'dotnet', 'gi');
+        t := regexp_replace(t, '([[:alpha:]])\.([[:alpha:]])', '\1 \2', 'g');
+      END IF;
+      t := regexp_replace(t, '\minterns?\M', 'internship', 'gi');
+      t := regexp_replace(t, '\m(front|back)-?(end)\M', '\1 \2', 'gi');
+      t := regexp_replace(t, '\mfull-?stack\M', 'full stack', 'gi');
+      RETURN regexp_replace(t, '\mnodejs\M', 'node js', 'gi');
+    END $$
   `);
   await p.query(`
     CREATE OR REPLACE FUNCTION jobs_search_tsv() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
-      IF TG_OP = 'INSERT' OR NEW.search_tsv IS NULL
+      IF TG_OP = 'INSERT' OR NEW.search_tsv IS NULL OR (NEW.is_active AND NOT OLD.is_active)
          OR (NEW.title, NEW.company, NEW.department, NEW.team, NEW.location, NEW.description)
             IS DISTINCT FROM (OLD.title, OLD.company, OLD.department, OLD.team, OLD.location, OLD.description) THEN
         NEW.search_tsv :=
@@ -301,7 +311,7 @@ async function migrateSchema(p) {
           setweight(to_tsvector('english', split_compound_words(concat_ws(' ', NEW.department, NEW.team, NEW.location))), 'B') ||
           setweight(to_tsvector('english', split_compound_words(coalesce(NEW.description, ''))), 'D');
       END IF;
-      IF TG_OP = 'INSERT' OR NEW.title_tsv IS NULL
+      IF TG_OP = 'INSERT' OR NEW.title_tsv IS NULL OR (NEW.is_active AND NOT OLD.is_active)
          OR (NEW.title, NEW.company) IS DISTINCT FROM (OLD.title, OLD.company) THEN
         NEW.title_tsv := to_tsvector('english', split_compound_words(concat_ws(' ', NEW.title, NEW.company)));
       END IF;
@@ -322,23 +332,47 @@ async function migrateSchema(p) {
     );
     if (rowCount === 0) break;
   }
-  // fastupdate off, as for idx_jobs_active_places: the daytime Workday details
-  // backfill filled the pending list, the update that flushed it hit the 30 s
-  // timeout and rolled back, and every search scanned the list meanwhile (web
-  // pool timeouts, 2026-12-20). Prod switched by hand 2026-12-21.
-  await p.query(`CREATE INDEX IF NOT EXISTS idx_jobs_search ON jobs USING GIN (search_tsv) WITH (fastupdate = off)`);
-  // The one way web/lib/query.ts matches a search. Evaluating search_tsv @@
-  // on a row reads its tsvector from TOAST; the planner doesn't cost that and
-  // picked plans doing it for every row (7-15s for common words). This
-  // function's only condition is the GIN-indexed one and it disables seq
-  // scans, so the index is its only possible plan; callers never reference
-  // search_tsv themselves.
+  // Refresh only affected open jobs, once. Resume by id after interruption.
+  // Closed jobs are refreshed by the trigger if they reopen.
+  const progress = await p.query("SELECT value FROM app_state WHERE key = 'search_terms_v2'");
+  let cursor = progress.rows[0]?.value ?? '0';
+  while (cursor !== 'done') {
+    const { rows } = await p.query(String.raw`
+      WITH batch AS (
+        SELECT id FROM jobs WHERE is_active AND id > $1 ORDER BY id LIMIT 1000
+      ), refreshed AS (
+        UPDATE jobs SET search_tsv = NULL, title_tsv = NULL
+        WHERE id IN (SELECT id FROM batch) AND is_active
+          AND concat_ws(' ', title, company, department, team, location, description)
+              ~* '(c\+\+|[cf]#|\.net\M|[[:alpha:]+#]/[[:alpha:].]|\m(interns?|nodejs|(front|back)-?end|full-?stack)\M)'
+      )
+      INSERT INTO app_state (key, value)
+      SELECT 'search_terms_v2', coalesce(max(id)::text, 'done') FROM batch
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+      RETURNING value`, [cursor]);
+    cursor = rows[0].value;
+  }
+  // Phrase searches recheck positions in the heap. Keep closed jobs out of
+  // that work, and keep fastupdate off to avoid pending-list flush stalls.
+  const invalid = await p.query("SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('idx_jobs_active_search') AND NOT indisvalid");
+  if (invalid.rowCount) await p.query('DROP INDEX CONCURRENTLY idx_jobs_active_search');
+  await p.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_active_search ON jobs USING GIN (search_tsv) WITH (fastupdate = off) WHERE is_active`);
+  // A generic plan underestimates phrase rechecks (4K vs 167K documents for
+  // "product manager"). Cost the out-of-line reads here only, so PostgreSQL
+  // can share large bitmap scans across workers. RETURN QUERY permits that
+  // parallel plan where a SQL set-returning function ran serially.
   await p.query(`
     CREATE OR REPLACE FUNCTION job_search_ids(q tsquery) RETURNS SETOF int
-    LANGUAGE sql STABLE
+    LANGUAGE plpgsql STABLE
     SET enable_seqscan = off
-    AS $$ SELECT id FROM jobs WHERE search_tsv @@ q $$
+    SET plan_cache_mode = force_custom_plan
+    SET cpu_tuple_cost = 0.5
+    AS $$
+    BEGIN
+      RETURN QUERY SELECT id FROM jobs WHERE is_active AND search_tsv @@ q;
+    END $$
   `);
+  await p.query('DROP INDEX CONCURRENTLY IF EXISTS idx_jobs_search');
 }
 
 async function closeDb() {
