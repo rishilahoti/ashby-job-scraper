@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { slugFromCrawledUrl, readSlugFile } = require('../src/discovery');
+const { slugFromCrawledUrl, readSlugFile, fetchCandidateSlugs } = require('../src/discovery');
 const { isValidSlug } = require('../src/sources');
 
 test('subdomain sources take the company from the hostname', () => {
@@ -81,4 +81,32 @@ test('Wellfound boards are the second segment of /company/ URLs', () => {
   assert.equal(slugFromCrawledUrl('wellfound', 'https://wellfound.com/company/fuzehq/jobs'), 'fuzehq');
   assert.equal(slugFromCrawledUrl('wellfound', 'https://wellfound.com/company/100ms'), '100ms');
   assert.equal(slugFromCrawledUrl('wellfound', 'https://wellfound.com/jobs/2448180-software-engineer'), null);
+});
+
+test('path discovery reads beyond the first page, deduplicates and honors an explicit URL limit', async (t) => {
+  t.mock.method(global, 'fetch', async (url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === '/collinfo.json') return Response.json([{ id: 'test' }]);
+    if (searchParams.has('showNumPages')) return Response.json({ pages: 2 });
+    const slug = searchParams.get('page') === '1' ? 'zebra' : 'alpha';
+    return new Response(['alpha', slug].map((s) => JSON.stringify({ url: 'https://jobs.ashbyhq.com/' + s })).join('\n'));
+  });
+  assert.deepEqual(await fetchCandidateSlugs('ashby'), ['alpha', 'zebra']);
+  assert.deepEqual(await fetchCandidateSlugs('ashby', 2), ['alpha']);
+});
+
+test('large indexes cover all pages in three weekly runs, with ten page requests per run', async (t) => {
+  const seen = new Set();
+  let week = 0;
+  t.mock.method(Date, 'now', () => week * 7 * 86400000);
+  t.mock.method(global, 'fetch', async (url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === '/collinfo.json') return Response.json([{ id: 'test' }]);
+    if (searchParams.has('showNumPages')) return Response.json({ pages: 29 });
+    const page = Number(searchParams.get('page'));
+    seen.add(page);
+    return Response.json({ url: 'https://tenant' + page + '.wd1.myworkdayjobs.com/careers' });
+  });
+  for (; week < 3; week++) assert.equal((await fetchCandidateSlugs('workday')).length, 10);
+  assert.equal(seen.size, 29);
 });
