@@ -60,6 +60,13 @@ function withStaleFallback<T>(fn: () => Promise<T>, emptyFallback: T): () => Pro
   };
 }
 
+// Right after a deploy several visitors need the same list at once: one query for all of
+// them. Goes inside unstable_cache, which must still see every caller.
+function shareRunning<T>(load: () => Promise<T>): () => Promise<T> {
+  let running: Promise<T> | undefined;
+  return () => (running ??= load().finally(() => { running = undefined; }));
+}
+
 // --- Shared cache (unstable_cache = shared across all Vercel instances, unlike Map) ---
 
 // Every unstable_cache below uses this. An ISR page takes the shortest
@@ -181,16 +188,35 @@ const getCachedJobsPage = unstable_cache(
       orderBy = `ORDER BY ${rank}${SCORE_EXPR} DESC, published_at DESC, id DESC`;
     }
 
-    const [dataResult, countResult] = await Promise.all([
-      feedQuery<JobWithScore>(
-        `SELECT ${LIST_COLUMNS_BULK} FROM ${from} ${orderBy} LIMIT ${pushParam(dataParams, limit)} OFFSET ${pushParam(dataParams, offset)}`,
+    const pageSql = `${orderBy} LIMIT ${pushParam(dataParams, limit)} OFFSET ${pushParam(dataParams, offset)}`;
+    const countJobs = async () =>
+      Number((await feedQuery<{ count: string }>(`SELECT COUNT(*) FROM ${from}`, params)).rows[0]?.count ?? 0);
+    let scored: JobWithScore[];
+    let total: number;
+    if (filters.search) {
+      // Finding the matches is nearly all the work, so count and sort them in one go: two
+      // queries at once took up to twice as long. Only ids are sorted; the page's rows are
+      // read after. Without a search two are faster: the indexes give the count or the order.
+      const { rows } = await feedQuery<JobWithScore & { total?: number }>(
+        `SELECT ${LIST_COLUMNS_BULK}, total
+         FROM (SELECT id AS hit, total, ROW_NUMBER() OVER () AS place
+               FROM (SELECT id, COUNT(*) OVER ()::int AS total FROM ${from} ${pageSql}) ranked) hits
+         JOIN jobs ON jobs.id = hit
+         ORDER BY place`,
         dataParams
-      ),
-      feedQuery<{ count: string }>(`SELECT COUNT(*) FROM ${from}`, params),
-    ]);
-
-    const total = Number(countResult.rows[0]?.count ?? 0);
-    const scored = dataResult.rows;
+      );
+      // Past the last page there is no row to carry the count.
+      total = rows[0]?.total ?? (offset ? await countJobs() : 0);
+      for (const row of rows) delete row.total;
+      scored = rows;
+    } else {
+      const [page, count] = await Promise.all([
+        feedQuery<JobWithScore>(`SELECT ${LIST_COLUMNS_BULK} FROM ${from} ${pageSql}`, dataParams),
+        countJobs(),
+      ]);
+      scored = page.rows;
+      total = count;
+    }
     // Only tidies the spelling of company names, so the jobs don't wait on it succeeding.
     const canonicalRecord = await getCanonicalCompanyNamesRecord().catch((err) => {
       console.error("Company names not tidied:", err);
@@ -341,7 +367,7 @@ export const getUserCount = withStaleFallback(unstable_cache(
 // Every place a live job is in ("Bengaluru (India)", "Karnataka (India)", "India"),
 // the ones with the most jobs first. What /api/jobs accepts as ?location=.
 export const getLocations = withStaleFallback(unstable_cache(
-  async (): Promise<string[]> => {
+  shareRunning(async (): Promise<string[]> => {
     // Grouped by the whole array first (42K of them for 850K jobs): 1.3 s instead of 5-6,
     // which every first search after a deploy waits for.
     const { rows } = await query<{ place: string }>(
@@ -351,19 +377,19 @@ export const getLocations = withStaleFallback(unstable_cache(
        GROUP BY place ORDER BY SUM(jobs) DESC`
     );
     return rows.map((r) => r.place);
-  },
+  }),
   ["places-list"],
   { revalidate: CACHE_REVALIDATE }
 ), []);
 
 // Every way the sources spell a job type; see employment-type.ts.
 const getEmploymentSpellings = withStaleFallback(unstable_cache(
-  async (): Promise<string[]> => {
+  shareRunning(async (): Promise<string[]> => {
     const { rows } = await query<{ type: string }>(
       "SELECT DISTINCT employment_type AS type FROM jobs WHERE is_active = TRUE AND employment_type IS NOT NULL"
     );
     return rows.map((r) => r.type);
-  },
+  }),
   ["employment-spellings"],
   { revalidate: CACHE_REVALIDATE }
 ), []);

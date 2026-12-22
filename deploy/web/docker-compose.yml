@@ -105,7 +105,9 @@ services:
       timeout: 5s
       retries: 10
     mem_limit: 12g
-    cpus: 2.0
+    # 3 of the server's 4 cores: at 2 the database was held back in a third of all moments
+    # and searches took 1.5-2.5 times as long (2026-12-22).
+    cpus: 3.0
     pids_limit: 256
     security_opt: [no-new-privileges:true]
     logging:
