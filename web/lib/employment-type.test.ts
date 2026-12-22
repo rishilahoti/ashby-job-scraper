@@ -27,6 +27,8 @@ test("employmentTypeSql: Full Time keeps jobs that don't say, and puts them last
   assert.deepEqual(params[0], ["FullTime", "permanent, full-time"]);
   assert.deepEqual(params[1], ["Part-time", "Contract", "Seasonal", "Internship"]);
   assert.match(where, /employment_type IS NULL/);
+  // Unless the title says it's something else: "Engineer (Contract)", "Marketing Intern".
+  assert.equal(where.match(/title !~\*/g)?.length, 3);
   assert.match(unknownLast!, /IS NOT TRUE/);
 });
 
