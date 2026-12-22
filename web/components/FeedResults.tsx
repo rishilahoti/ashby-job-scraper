@@ -15,7 +15,8 @@ const EMPTY: Result = { data: [], total: 0, page: 1, totalPages: 0 };
 // string — instead of a full server render of the page per filter combo.
 export default function FeedResults({ initial }: { initial: Result }) {
   const qs = useSearchParams().toString();
-  const [fetched, setFetched] = useState<Result | "failed" | null>(null);
+  // `qs`: the filters this result is for, which may no longer be the ones in the URL.
+  const [fetched, setFetched] = useState<{ qs: string; result: Result | "failed" } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -30,16 +31,18 @@ export default function FeedResults({ initial }: { initial: Result }) {
       })
       .catch(() => "failed" as const)
       .then((result: Result | "failed") => {
-        if (!cancelled) setFetched(result);
+        if (!cancelled) setFetched({ qs, result });
       });
     return () => {
       cancelled = true;
     };
   }, [qs, attempt]);
 
-  // While a new filter loads, the previous result stays on screen.
-  const result = qs ? fetched : initial;
-  if (!result) {
+  // While a new filter loads, the previous result stays on screen, dimmed: a search can
+  // take a few seconds, and an unchanged list looked like the filter did nothing.
+  const loading = qs !== "" && fetched?.qs !== qs;
+  const result = qs ? fetched?.result : initial;
+  if (!result || (loading && result === "failed")) {
     return <p className="py-20 text-center text-sm text-ink-muted">Loading jobs…</p>;
   }
   if (result === "failed") {
@@ -60,12 +63,21 @@ export default function FeedResults({ initial }: { initial: Result }) {
     );
   }
 
+  // Both fade in after 200 ms, so a cached answer doesn't flicker.
   return (
-    <>
-      <div className="mt-2">
-        <JobList jobs={result.data} />
+    <div className="relative">
+      <p
+        role="status"
+        className={`pointer-events-none absolute inset-x-0 top-6 z-10 mx-auto w-fit rounded-md border border-edge bg-paper px-3 py-1.5 text-sm text-ink-secondary shadow-sm transition-opacity ${loading ? "delay-200" : "opacity-0"}`}
+      >
+        {loading && "Loading jobs…"}
+      </p>
+      <div aria-busy={loading} className={`transition-opacity ${loading ? "opacity-40 delay-200" : ""}`}>
+        <div className="mt-2">
+          <JobList jobs={result.data} />
+        </div>
+        <Pagination page={result.page} totalPages={result.totalPages} total={result.total} />
       </div>
-      <Pagination page={result.page} totalPages={result.totalPages} total={result.total} />
-    </>
+    </div>
   );
 }

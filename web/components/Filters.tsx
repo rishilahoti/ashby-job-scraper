@@ -171,6 +171,9 @@ export default function Filters({
     >
       {/* Search */}
       <input
+        // A new box when the URL's search changes: the browser ignores a new defaultValue
+        // once someone has typed, so Clear all and Back left the old text in it.
+        key={current.search}
         type="text"
         placeholder="Search skills, titles, companies..."
         defaultValue={current.search}
