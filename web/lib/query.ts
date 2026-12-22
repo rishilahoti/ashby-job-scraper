@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { query } from "./db";
+import { query, feedQuery, EMPTY_ON_DB_ERROR } from "./db";
 import rulesData from "../../src/config/rules.json";
 import { type SqlParam, pushParam, buildSearchSql, tsquerySql } from "./search-terms";
 import type { JobWithScore, JobFilters, PaginatedResult } from "./types";
@@ -41,19 +41,19 @@ function applyCanonicalNames(jobs: JobWithScore[], canonicalRecord: Record<strin
   }
 }
 
-// Serves the last successful result when the DB is unreachable (e.g. Neon
-// suspended after hitting its data-transfer cap) instead of throwing and
-// taking the whole page (or build — static generation has no prior result
-// to fall back on) down. Uses `emptyFallback` until we get a first success.
+// Serves the last successful result when the DB is unreachable. Before a first
+// success it throws: an empty list used to pass for a real one, so ?location=India
+// returned every job, cached for an hour. Static pages keep their last good render.
 function withStaleFallback<T>(fn: () => Promise<T>, emptyFallback: T): () => Promise<T> {
-  let last: T = emptyFallback;
+  let last: T | undefined;
   return async () => {
     try {
       last = await fn();
       return last;
     } catch (err) {
-      // The deploy build sets this: failing it beats prerendering an empty site.
-      if (process.env.REQUIRE_DB) throw err;
+      if (EMPTY_ON_DB_ERROR) return emptyFallback;
+      if (last === undefined) throw err;
+      console.error("Serving the last good result:", err);
       return last;
     }
   };
@@ -65,6 +65,11 @@ function withStaleFallback<T>(fn: () => Promise<T>, emptyFallback: T): () => Pro
 // revalidate of anything it reads, so this must stay >= the feed and home
 // pages' own revalidate — 300 here kept both re-rendering every 5 minutes.
 const CACHE_REVALIDATE = 3600;
+
+// How deep a list can be paged, in jobs. Postgres sorts every row before the offset,
+// on disk once that outgrows work_mem: a script that walked 8,500 pages on 2026-12-20
+// kept the server's disk busy for hours. Visitors rarely go past job 2,300.
+export const MAX_DEPTH = 10_000;
 
 // Returns plain Record, not Map — unstable_cache requires JSON-serializable return values.
 const getCanonicalCompanyNamesRecord = withStaleFallback(unstable_cache(
@@ -165,19 +170,23 @@ const getCachedJobsPage = unstable_cache(
     }
 
     const [dataResult, countResult] = await Promise.all([
-      query<JobWithScore>(
+      feedQuery<JobWithScore>(
         `SELECT ${LIST_COLUMNS_BULK} FROM ${from} ${orderBy} LIMIT ${pushParam(dataParams, limit)} OFFSET ${pushParam(dataParams, offset)}`,
         dataParams
       ),
-      query<{ count: string }>(`SELECT COUNT(*) FROM ${from}`, params),
+      feedQuery<{ count: string }>(`SELECT COUNT(*) FROM ${from}`, params),
     ]);
 
     const total = Number(countResult.rows[0]?.count ?? 0);
     const scored = dataResult.rows;
-    const canonicalRecord = await getCanonicalCompanyNamesRecord();
+    // Only tidies the spelling of company names, so the jobs don't wait on it succeeding.
+    const canonicalRecord = await getCanonicalCompanyNamesRecord().catch((err) => {
+      console.error("Company names not tidied:", err);
+      return {};
+    });
     applyCanonicalNames(scored, canonicalRecord);
 
-    return { data: scored, total, page, totalPages: Math.ceil(total / limit) };
+    return { data: scored, total, page, totalPages: Math.ceil(Math.min(total, MAX_DEPTH) / limit) };
   },
   // v6: a company's jobs are deduped and sorted in SQL like every other
   // view, so ties order differently — don't serve v5's result sets.
@@ -185,20 +194,20 @@ const getCachedJobsPage = unstable_cache(
   { revalidate: CACHE_REVALIDATE }
 );
 
+// Throws when the DB fails: returned as an empty page, a failed search read "No jobs
+// match", was cached for an hour and never showed up in a log.
 export async function getJobs(
   filters: JobFilters = {}
 ): Promise<PaginatedResult<JobWithScore>> {
   const page = filters.page || 1;
   const limit = Math.min(filters.limit || 40, 100);
+  const empty = { data: [], total: 0, page, totalPages: 0 };
+  if (page * limit > MAX_DEPTH) return empty;
   try {
     return await getCachedJobsPage(filters, page, limit);
   } catch (err) {
-    // The deploy build sets this: failing it beats prerendering an empty feed.
-    if (process.env.REQUIRE_DB) throw err;
-    // DB unreachable — degrade to empty like the other lookups here. No
-    // full-table in-memory fallback: loading + scoring every job cost seconds
-    // of CPU per hit, and unstable_cache already serves stale entries.
-    return { data: [], total: 0, page, totalPages: 0 };
+    if (EMPTY_ON_DB_ERROR) return empty;
+    throw err;
   }
 }
 

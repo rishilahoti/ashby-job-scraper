@@ -36,6 +36,9 @@ export default function NotificationStack() {
   const dismissAll = () => dismissNotifications(items.map((n) => n.id));
 
   return (
+    <>
+    {/* Room to scroll the end of the page clear of the card: it covered the feed's Prev and Next. */}
+    <div aria-hidden className="h-72" />
     <section aria-label="Notifications" className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)]">
       <div className="relative isolate">
         {Array.from({ length: Math.min(behind, 2) }, (_, i) => (
@@ -75,6 +78,7 @@ export default function NotificationStack() {
         )}
       </div>
     </section>
+    </>
   );
 }
 

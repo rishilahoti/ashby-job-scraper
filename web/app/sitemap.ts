@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { query } from "@/lib/db";
+import { query, EMPTY_ON_DB_ERROR } from "@/lib/db";
 import { MIN_DESCRIPTION_CHARS } from "@/lib/content";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ashbyhq-scraper.vercel.app";
@@ -40,8 +40,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     return [...staticUrls, ...jobUrls];
   } catch (err) {
-    // The deploy build sets this: failing it beats shipping a sitemap with no jobs.
-    if (process.env.REQUIRE_DB) throw err;
-    return staticUrls;
+    // Thrown, the last good sitemap stays up instead of one with no jobs for a day.
+    if (EMPTY_ON_DB_ERROR) return staticUrls;
+    throw err;
   }
 }

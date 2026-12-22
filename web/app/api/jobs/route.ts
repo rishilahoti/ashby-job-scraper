@@ -4,7 +4,7 @@ import { POSITIVE_TAG_OPTIONS, EXPERIENCE_OPTIONS } from '@/lib/scoring';
 import { DEPARTMENT_GROUPS } from '../../../../src/normalize/departments';
 import { PROVIDERS } from '@/lib/providers';
 import type { JobFilters } from '@/lib/types';
-import { parseLocationValues } from '@/lib/location-filter';
+import { parseLocationValues, resolveLocations } from '@/lib/location-filter';
 
 const SOURCES = new Set<string>(PROVIDERS.map((p) => p.value));
 const EMPLOYMENT_TYPES = new Set([
@@ -15,10 +15,17 @@ const EMPLOYMENT_TYPES = new Set([
 ]);
 const SORT_OPTIONS = new Set(['score', 'newest', 'oldest']);
 const MAX_SEARCH_LEN = 200;
-// Sanity ceiling only (bounds unstable_cache entries from bogus ?page=), far
-// above any real page count — 1000 used to strand pages past it (~1168 today).
+// Keeps the number sane; getJobs answers any page past MAX_DEPTH with an empty one.
 const MAX_PAGE = 20000;
 const MAX_LIMIT = 100;
+
+// An hour at the edge, like the feed page: getJobs' data cache refreshes hourly anyway, and
+// each deploy purges Cloudflare (deploy-web.yml).
+const CACHED = {
+	headers: {
+		'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=300',
+	},
+};
 
 const TAG_SET = new Set(POSITIVE_TAG_OPTIONS.map((t) => t.toLowerCase()));
 
@@ -50,7 +57,8 @@ export async function GET(request: NextRequest) {
 
 		const searchRaw = sp.get('search');
 		if (searchRaw != null) {
-			const search = searchRaw.slice(0, MAX_SEARCH_LEN).trim();
+			// Postgres rejects a NUL byte in any text.
+			const search = searchRaw.replaceAll('\0', '').slice(0, MAX_SEARCH_LEN).trim();
 			if (search) filters.search = search;
 		}
 
@@ -104,23 +112,11 @@ export async function GET(request: NextRequest) {
 		}
 
 		const locationRaw = sp.get('location');
-		if (locationRaw) {
-			// A map, not a .find() per requested location: thousands of places x an
-			// uncapped comma list was a CPU lever for any caller. Old links name a
-			// bare city ("Bengaluru"): it means that city's busiest place label
-			// ("Bengaluru (India)"; the list is busiest first). Unknown names are
-			// dropped, like departments.
-			const byLower = new Map<string, string>();
-			for (const place of await getLocations()) {
-				const lower = place.toLowerCase();
-				if (!byLower.has(lower)) byLower.set(lower, place);
-				const city = lower.replace(/ \(.*\)$/, '');
-				if (city !== lower && !byLower.has(city)) byLower.set(city, place);
-			}
-			const locations = parseLocationValues(locationRaw)
-				.map((location) => byLower.get(location.toLowerCase()))
-				.filter((location): location is string => Boolean(location));
-			if (locations.length > 0) filters.locations = [...new Set(locations)];
+		if (parseLocationValues(locationRaw).length > 0) {
+			const { locations, remote } = resolveLocations(locationRaw!, await getLocations());
+			if (locations.length > 0) filters.locations = locations;
+			else if (remote) filters.remote = true;
+			else return NextResponse.json({ data: [], total: 0, page: 1, totalPages: 0 }, CACHED);
 		}
 
 		const tags = parseTags(sp.get('tags'));
@@ -141,17 +137,12 @@ export async function GET(request: NextRequest) {
 		const limit = safeInt(sp.get('limit'), 40, MAX_LIMIT);
 		filters.limit = limit;
 
-		const result = await getJobs(filters);
-		// An hour at the edge, like the feed page: getJobs' data cache refreshes hourly anyway, and
-		// each deploy purges Cloudflare (deploy-web.yml).
-		return NextResponse.json(result, {
-			headers: {
-				'Cache-Control':
-					'public, s-maxage=3600, stale-while-revalidate=300',
-			},
-		});
+		return NextResponse.json(await getJobs(filters), CACHED);
 	} catch (err) {
-		console.error(err);
-		return NextResponse.json({ error: 'Something went wrong. Try again.' }, { status: 500 });
+		console.error('Job search failed:', err);
+		return NextResponse.json(
+			{ error: 'Something went wrong. Try again.' },
+			{ status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }
+		);
 	}
 }

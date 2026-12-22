@@ -91,8 +91,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // The JWT's picture is only set at sign-in, so it goes stale after
         // linkAccount (or any other DB change) updates the user's image.
         // Re-read it on every request so session.user.image stays current.
-        const { rows } = await query<{ image: string | null }>(`SELECT image FROM users WHERE id = $1`, [token.id as string]);
-        if (rows[0]) token.picture = rows[0].image;
+        // Auth.js signs the visitor out if this throws, so a database error keeps the old picture.
+        try {
+          const { rows } = await query<{ image: string | null }>(`SELECT image FROM users WHERE id = $1`, [token.id as string]);
+          if (rows[0]) token.picture = rows[0].image;
+        } catch (err) {
+          console.error("Session picture not refreshed:", err);
+        }
       }
       return token;
     },
