@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { query, feedQuery, EMPTY_ON_DB_ERROR } from "./db";
 import rulesData from "../../src/config/rules.json";
 import { type SqlParam, pushParam, buildSearchSql, tsquerySql } from "./search-terms";
+import { employmentTypeSql } from "./employment-type";
 import type { JobWithScore, JobFilters, PaginatedResult } from "./types";
 
 // Freshness boost is time-decaying (published_at vs now), so it's computed inline in
@@ -95,17 +96,18 @@ const getCanonicalCompanyNamesRecord = withStaleFallback(unstable_cache(
 // Ranked against the query's terms OR'd, not AND'd: ts_rank on the AND form
 // scores a title with only some of the words (or any -excluded one) the same
 // 1e-20 as a title with none, so partial title hits never ranked first.
+// strip(): a title that repeats the word ("Engineer II, Engineer III or Senior
+// Engineer") is no better a match; 2,500 of them came before every other job.
 function searchRankSql(params: SqlParam[], search: string): string {
-  return `ts_rank(title_tsv, replace(${tsquerySql(params, search)}::text, ' & ', ' | ')::tsquery)`;
+  return `ts_rank(strip(title_tsv), replace(${tsquerySql(params, search)}::text, ' & ', ' | ')::tsquery)`;
 }
 
-// The SQL WHERE conditions for a feed query's filters.
-function filterSql(f: JobFilters, params: SqlParam[]): string[] {
+// The SQL WHERE conditions for a feed query's filters. `places`: every place label.
+function filterSql(f: JobFilters, params: SqlParam[], places: string[]): string[] {
   const wheres = ["is_active = TRUE"];
   if (f.company) wheres.push(`LOWER(TRIM(company)) = LOWER(TRIM(${pushParam(params, f.company)}))`);
   if (f.source?.length) wheres.push(`source = ANY(${pushParam(params, f.source)}::text[])`);
   if (f.remote !== undefined) wheres.push(`remote = ${pushParam(params, f.remote)}`);
-  if (f.employmentType) wheres.push(`employment_type = ${pushParam(params, f.employmentType)}`);
   if (f.departments?.length) wheres.push(`department_group = ANY(${pushParam(params, f.departments)}::text[])`);
   // Place labels the scraper stored (src/normalize/places.js), already checked by
   // /api/jobs: "India" matches every job in an Indian city. GIN: idx_jobs_active_places.
@@ -116,7 +118,7 @@ function filterSql(f: JobFilters, params: SqlParam[]): string[] {
   // directly: that's what keeps every search on the GIN index. Terms FTS
   // itself mangles (symbols, short acronym-like terms) fall back to a
   // literal title match instead — see buildSearchSql.
-  if (f.search) wheres.push(buildSearchSql(params, f.search));
+  if (f.search) wheres.push(buildSearchSql(params, f.search, places));
   if (f.tags?.length) wheres.push(`matched_keywords @> ${pushParam(params, f.tags.map((t) => t.toLowerCase()))}::text[]`);
   // Any shared tag (&&, on the same GIN index), unlike tags' all-of (@>).
   if (f.match?.length) wheres.push(`matched_keywords && ${pushParam(params, f.match)}::text[]`);
@@ -139,7 +141,13 @@ const getCachedJobsPage = unstable_cache(
   const offset = (page - 1) * limit;
 
   const params: SqlParam[] = [];
-  const wheres = filterSql(filters, params);
+  // Without the list of places a search still works, on the text alone.
+  const places = filters.search ? await getLocations().catch(() => []) : [];
+  const wheres = filterSql(filters, params, places);
+  const employment = filters.employmentType
+    ? employmentTypeSql(params, filters.employmentType, await getEmploymentSpellings())
+    : undefined;
+  if (employment) wheres.push(employment.where);
 
   let from = `jobs WHERE ${wheres.join(" AND ")}`;
   if (filters.company) {
@@ -154,7 +162,8 @@ const getCachedJobsPage = unstable_cache(
     const dataParams: SqlParam[] = [...params];
     let orderBy: string;
     if (filters.sort === "newest") {
-      orderBy = "ORDER BY published_at DESC NULLS LAST, id DESC";
+      // No NULLS LAST: idx_jobs_active_published isn't built that way, and every live job has a date.
+      orderBy = "ORDER BY published_at DESC, id DESC";
     } else if (filters.sort === "oldest") {
       orderBy = "ORDER BY published_at ASC NULLS LAST, id DESC";
     } else {
@@ -166,6 +175,7 @@ const getCachedJobsPage = unstable_cache(
         rank = `cardinality(ARRAY(SELECT unnest(matched_keywords) INTERSECT SELECT unnest(${pushParam(dataParams, filters.match)}::text[]))) DESC, ${rank}`;
       }
       if (filters.maxYears !== undefined) rank = `(min_years IS NULL), ${rank}`;
+      if (employment?.unknownLast) rank = `${employment.unknownLast}, ${rank}`;
       orderBy = `ORDER BY ${rank}${SCORE_EXPR} DESC, published_at DESC, id DESC`;
     }
 
@@ -188,9 +198,8 @@ const getCachedJobsPage = unstable_cache(
 
     return { data: scored, total, page, totalPages: Math.ceil(Math.min(total, MAX_DEPTH) / limit) };
   },
-  // v6: a company's jobs are deduped and sorted in SQL like every other
-  // view, so ties order differently — don't serve v5's result sets.
-  ["jobs-page-v6"],
+  // v7: job types, typed places and title ranking changed — don't serve v6's result sets.
+  ["jobs-page-v7"],
   { revalidate: CACHE_REVALIDATE }
 );
 
@@ -213,8 +222,13 @@ export async function getJobs(
 
 // Throws when the DB is unreachable: the ISR job page then keeps serving its
 // last good render instead of caching a 404 for a job that exists.
+// A job_id can exist under several company names: the open copy, like getJobsByIds. The
+// closed one showed "no longer available" for 419 open jobs (2026-12).
 export async function getJobById(jobId: string): Promise<JobWithScore | null> {
-  const { rows } = await query<JobWithScore>(`SELECT ${LIST_COLUMNS} FROM jobs WHERE job_id = $1`, [jobId]);
+  const { rows } = await query<JobWithScore>(
+    `SELECT ${LIST_COLUMNS} FROM jobs WHERE job_id = $1 ORDER BY is_active DESC, updated_at DESC LIMIT 1`,
+    [jobId]
+  );
   return rows[0] ?? null;
 }
 
@@ -333,6 +347,18 @@ export const getLocations = withStaleFallback(unstable_cache(
     return rows.map((r) => r.place);
   },
   ["places-list"],
+  { revalidate: CACHE_REVALIDATE }
+), []);
+
+// Every way the sources spell a job type; see employment-type.ts.
+const getEmploymentSpellings = withStaleFallback(unstable_cache(
+  async (): Promise<string[]> => {
+    const { rows } = await query<{ type: string }>(
+      "SELECT DISTINCT employment_type AS type FROM jobs WHERE is_active = TRUE AND employment_type IS NOT NULL"
+    );
+    return rows.map((r) => r.type);
+  },
+  ["employment-spellings"],
   { revalidate: CACHE_REVALIDATE }
 ), []);
 

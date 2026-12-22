@@ -1,3 +1,5 @@
+import type { EmploymentFilter } from "./employment-type";
+
 export interface Job {
   id: number;
   jobId: string;
@@ -34,7 +36,7 @@ export interface JobFilters {
   source?: string[];
   remote?: boolean;
   minScore?: number;
-  employmentType?: string;
+  employmentType?: EmploymentFilter;
   departments?: string[];
   locations?: string[];
   tags?: string[];

@@ -5,14 +5,10 @@ import { DEPARTMENT_GROUPS } from '../../../../src/normalize/departments';
 import { PROVIDERS } from '@/lib/providers';
 import type { JobFilters } from '@/lib/types';
 import { parseLocationValues, resolveLocations } from '@/lib/location-filter';
+import { cleanSearch } from '@/lib/search-terms';
+import { EMPLOYMENT_FILTERS, type EmploymentFilter } from '@/lib/employment-type';
 
 const SOURCES = new Set<string>(PROVIDERS.map((p) => p.value));
-const EMPLOYMENT_TYPES = new Set([
-	'FullTime',
-	'Intern',
-	'Contract',
-	'PartTime',
-]);
 const SORT_OPTIONS = new Set(['score', 'newest', 'oldest']);
 const MAX_SEARCH_LEN = 200;
 // Keeps the number sane; getJobs answers any page past MAX_DEPTH with an empty one.
@@ -57,8 +53,7 @@ export async function GET(request: NextRequest) {
 
 		const searchRaw = sp.get('search');
 		if (searchRaw != null) {
-			// Postgres rejects a NUL byte in any text.
-			const search = searchRaw.replaceAll('\0', '').slice(0, MAX_SEARCH_LEN).trim();
+			const search = cleanSearch(searchRaw, MAX_SEARCH_LEN);
 			if (search) filters.search = search;
 		}
 
@@ -97,8 +92,8 @@ export async function GET(request: NextRequest) {
 		if (filters.minScore === 0) delete filters.minScore;
 
 		const employmentType = sp.get('employmentType');
-		if (employmentType && EMPLOYMENT_TYPES.has(employmentType)) {
-			filters.employmentType = employmentType;
+		if (employmentType && EMPLOYMENT_FILTERS.has(employmentType)) {
+			filters.employmentType = employmentType as EmploymentFilter;
 		}
 
 		// Comma list of department groups, like location. Unknown names (old
