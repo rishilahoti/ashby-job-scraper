@@ -115,17 +115,22 @@ function weekday(key) {
 // Due = not scraped yet this UTC day. So the nightly run (00:00 UTC) covers every
 // board and a restart only what that run missed. It was "not in the last 12 h":
 // a restart the afternoon before left the 2026-12-15 night 658 of 25K boards.
+// Longest wait first: in a fixed order the boards at the end met the rate limit
+// every night (the same 34 Workable ones, 2026-12-20 to 22).
 function getDueCompanies(companiesLastScraped, allCompanies, now = Date.now()) {
   const today = Math.floor(now / (24 * 60 * 60 * 1000)) % 7;
 
+  const keyOf = (company) => `${company.source || 'ashby'}:${company.slug.toLowerCase()}`;
+  const waitedSince = (company) => new Date(companiesLastScraped[keyOf(company)] ?? 0).getTime();
+
   return allCompanies.filter(company => {
-    const key = `${company.source || 'ashby'}:${company.slug.toLowerCase()}`;
+    const key = keyOf(company);
     const lastScraped = companiesLastScraped[key];
     if (!lastScraped) return true;
     const elapsed = (now - new Date(lastScraped).getTime()) / (1000 * 60 * 60);
     if (elapsed >= DEAD_AFTER_HOURS) return weekday(key) === today;
     return new Date(lastScraped).getTime() < new Date(now).setUTCHours(0, 0, 0, 0);
-  });
+  }).sort((a, b) => waitedSince(a) - waitedSince(b));
 }
 
 module.exports = {

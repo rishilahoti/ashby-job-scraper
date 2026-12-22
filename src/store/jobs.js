@@ -89,7 +89,12 @@ async function upsertJob(job) {
                             END,
         apply_url         = EXCLUDED.apply_url,
         job_url           = EXCLUDED.job_url,
-        published_at      = EXCLUDED.published_at,
+        -- Workday gives no date, so the scrape time stands in for one: a job that
+        -- drops off the list and returns must not count as posted today.
+        published_at      = CASE
+                              WHEN jobs.content_hash = EXCLUDED.content_hash THEN COALESCE(jobs.published_at, EXCLUDED.published_at)
+                              ELSE EXCLUDED.published_at
+                            END,
         scraped_at        = EXCLUDED.scraped_at,
         compensation_summary  = EXCLUDED.compensation_summary,
         compensation_min      = EXCLUDED.compensation_min,
@@ -348,22 +353,26 @@ async function cleanupOldInactiveJobs(retentionDays = 30) {
 // 429s, timeouts) never reaches markRemovedJobs, so its jobs stayed listed
 // forever. Successful scrapes keep scraped_at within 36 h (touchJobs), so a job unseen for this
 // many days is one we can no longer vouch for. It comes back on the next
-// successful scrape that lists it.
+// successful scrape that lists it. `cappedDays` is for the sources read only up to
+// a page cap, where an open job goes unseen once newer ones push it past the cap.
 // No index on scraped_at: it would stop every nightly touch being a cheap HOT
 // update. Ranged by id (forIdRanges) instead, so no one statement scans it all.
-async function deactivateUnseenJobs(days = 3) {
+const CAPPED_SOURCES = ['workday'];
+
+async function deactivateUnseenJobs(days, cappedDays = days) {
   const pool = getPool();
   let total = 0;
   await forIdRanges(async (lo, hi) => {
     const { rowCount } = await pool.query(
       `UPDATE jobs SET is_active = FALSE, updated_at = NOW()
        WHERE id > $2 AND id <= $3
-         AND is_active = TRUE AND scraped_at < NOW() - ($1 || ' days')::INTERVAL`,
-      [days, lo, hi]
+         AND is_active = TRUE
+         AND scraped_at < NOW() - (CASE WHEN source = ANY($4) THEN $5 ELSE $1 END || ' days')::INTERVAL`,
+      [days, lo, hi, CAPPED_SOURCES, cappedDays]
     );
     total += rowCount;
   });
-  if (total > 0) logger.info(`Deactivated ${total} jobs not seen for ${days} days`);
+  if (total > 0) logger.info(`Deactivated ${total} jobs not seen for ${days} days (${cappedDays} for ${CAPPED_SOURCES.join(', ')})`);
   return total;
 }
 

@@ -76,6 +76,13 @@ test('the nightly run covers every board, a restart only what it missed', () => 
   assert.equal(due('2026-12-14T00:50:00Z', '2026-12-15T00:30:00Z'), true);
 });
 
+test('the boards that waited longest go first, so a rate limit does not cost the same ones every night', () => {
+  const companies = ['fresh', 'old', 'new'].map((slug) => ({ company: slug, slug, source: 'ashby' }));
+  const now = Date.parse('2026-12-23T00:01:00Z');
+  const due = getDueCompanies({ 'ashby:fresh': '2026-12-22T01:00:00Z', 'ashby:old': '2026-12-20T01:00:00Z' }, companies, now);
+  assert.deepEqual(due.map((c) => c.slug), ['new', 'old', 'fresh']);
+});
+
 test('a board dead for a week is retried on one day a week, not every run', () => {
   const company = { company: 'Gone', slug: 'gone', source: 'ashby' };
   const DAY = 24 * 60 * 60 * 1000;

@@ -312,6 +312,34 @@ dbTest('two boards with one company name keep their own jobs, and unseen jobs ar
   await pool.query(`DELETE FROM jobs WHERE company = 'TwoBoardsCo'`);
 });
 
+dbTest('a Workday job past the page cap stays listed for two weeks, and keeps its date when it comes back', async () => {
+  await initDb();
+  const pool = getPool();
+  const { deactivateUnseenJobs } = require('../src/store/jobs');
+  await pool.query(`DELETE FROM jobs WHERE company = 'CappedCo'`);
+  await pool.query(
+    `INSERT INTO jobs (job_id, company, source, title, scraped_at, published_at, content_hash) VALUES
+       ('w-10', 'CappedCo', 'workday', 'Engineer', NOW() - INTERVAL '10 days', '2026-12-01T12:00:00Z', 'h'),
+       ('w-15', 'CappedCo', 'workday', 'Engineer', NOW() - INTERVAL '15 days', '2026-12-01T12:00:00Z', 'h'),
+       ('a-10', 'CappedCo', 'ashby',   'Engineer', NOW() - INTERVAL '10 days', '2026-12-01T12:00:00Z', 'h')`
+  );
+  await deactivateUnseenJobs(4, 14);
+  const { rows } = await pool.query(`SELECT job_id FROM jobs WHERE company = 'CappedCo' AND is_active ORDER BY 1`);
+  assert.deepEqual(rows.map((r) => r.job_id), ['w-10']);
+
+  // Listed again: Workday gives no date, so the adapter sends the scrape time.
+  const relisted = (contentHash) => upsertJob({
+    jobId: 'w-15', company: 'CappedCo', source: 'workday', title: 'Engineer', contentHash,
+    publishedAt: '2026-12-23T00:30:00Z', scrapedAt: '2026-12-23T00:30:00Z',
+  });
+  const published = async () => (await pool.query(`SELECT published_at FROM jobs WHERE job_id = 'w-15' AND company = 'CappedCo'`)).rows[0].published_at.toISOString().slice(0, 10);
+  await relisted('h');
+  assert.equal(await published(), '2026-12-01');
+  await relisted('changed');
+  assert.equal(await published(), '2026-12-23');
+  await pool.query(`DELETE FROM jobs WHERE company = 'CappedCo'`);
+});
+
 dbTest('batched writes reach every row: touch past one chunk, cleanup in a later id range', async () => {
   await initDb();
   const pool = getPool();

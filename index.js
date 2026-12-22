@@ -35,7 +35,11 @@ program
     try {
       // Runs on every container restart (each new image the update cron pulls), so it
       // only sends the digest when none went out today (see sendDailyDigest).
+      const today = () => new Date().toISOString().slice(0, 10);
+      const started = today();
       await runPipeline();
+      // Still running at 00:00 UTC, when the nightly cron didn't exist yet: do that run now.
+      if (today() !== started) await runPipeline();
     } catch (err) {
       logger.error(`Initial run failed: ${err.message}`);
     }

@@ -24,11 +24,18 @@ const CONCURRENCY = 12;
 // would only sit in the shared pool's workers waiting: ~2 h for 1,442 boards,
 // which now sets the run's length (ends ~02:00 UTC, before the 03:30 post).
 // Wellfound is paced too: ~1 h for 1,392 boards.
-// ponytail: if Workday still 429s late in the run, retry its failed boards once at the end.
 const LANES = { workday: 5, yc: 2, wellfound: 2 };
 // A job unseen this many days is hidden (see deactivateUnseenJobs). One more
 // than the 3 we mean: touchJobs refreshes a job's scraped_at every other day.
 const UNSEEN_DAYS = 4;
+// Longer where only the first pages of a board are read: newer jobs push open ones
+// off the list. Of 14 Workday jobs hidden at 4 days on 2026-12-22 (15,000 that
+// night), 11 were still open.
+const UNSEEN_DAYS_CAPPED = 14;
+
+// Advisory lock keys.
+const RUN_LOCK = 20260420;
+const DIGEST_LOCK = 20260421;
 
 // Runs fn over items with `limit` of them in flight at once. Unlike fixed
 // batches, one slow board doesn't hold up the next 15. A rejected item is
@@ -51,7 +58,8 @@ async function runPool(items, limit, fn) {
   return results;
 }
 
-async function scrapeCompany(company) {
+// Boards a provider answers with 429 are added to `rateLimited`.
+async function scrapeCompany(company, rateLimited) {
   const source = company.source || 'ashby';
   const runId = await store.startScrapeRun(company.company);
   try {
@@ -80,6 +88,7 @@ async function scrapeCompany(company) {
   } catch (err) {
     await store.completeScrapeRun(runId, { status: 'error', errorMessage: err.message });
     if (err instanceof FetchError) {
+      if (err.statusCode === 429) rateLimited.push(company);
       logger.error(`Fetch error for ${company.company}: ${err.message}`);
     } else {
       logger.error(`Pipeline error for ${company.company}: ${err.message}`);
@@ -88,19 +97,33 @@ async function scrapeCompany(company) {
   }
 }
 
+async function scrapeCompanies(companies, rateLimited) {
+  const scrape = (company) => scrapeCompany(company, rateLimited);
+  const lanes = await Promise.all([
+    runPool(companies.filter(c => !LANES[c.source]), CONCURRENCY, scrape),
+    ...Object.entries(LANES).map(([source, limit]) =>
+      runPool(companies.filter(c => c.source === source), limit, scrape)),
+  ]);
+  return lanes.flat();
+}
+
 // Everything since the last digest (runDigest keeps track), not just this
 // run: a container restart (every merge to main) can do the day's scrape
 // hours before the nightly run, which then finds nothing due.
 // One per UTC day, sent by the day's first run to finish. That's normally the
 // nightly one; a restart run sends it only when the nightly run didn't (it
 // crashed, or hung like on 2026-10-09), so a missed day heals on its own.
-async function sendDailyDigest(pool) {
+// Its own lock, because the 03:10 UTC deadline (scheduler) sends it mid-scrape.
+async function sendDailyDigest() {
   // Best effort: an email problem must never fail the scrape.
   try {
-    const last = await lastDigestAt(pool);
-    const today = new Date().toISOString().slice(0, 10);
-    if (last && last.toISOString().slice(0, 10) === today) return;
-    await runDigest(pool);
+    await withLock(DIGEST_LOCK, async () => {
+      const pool = store.getPool();
+      const last = await lastDigestAt(pool);
+      const today = new Date().toISOString().slice(0, 10);
+      if (last && last.toISOString().slice(0, 10) === today) return;
+      await runDigest(pool);
+    });
   } catch (err) {
     logger.error(`Daily digest failed: ${err.message}`);
   }
@@ -132,15 +155,15 @@ async function backfillWorkdayDetails() {
   }
 }
 
-// Runs fn while holding the run lock, so two scrapes (or a scrape and the
-// digest retry) never overlap; false, without running it, when another holds
-// it. Lock and unlock on one client: an advisory lock belongs to its session,
+// Runs fn while holding a lock, so two scrapes (or a scrape and the digest
+// retry) never overlap; false, without running it, when another holds it.
+// Lock and unlock on one client: an advisory lock belongs to its session,
 // and pool.query could unlock on a different connection and leak it.
-async function withRunLock(fn) {
+async function withLock(key, fn) {
   const client = await store.getPool().connect();
   let unlocked = false;
   try {
-    const { rows } = await client.query('SELECT pg_try_advisory_lock(20260420) AS locked');
+    const { rows } = await client.query(`SELECT pg_try_advisory_lock(${key}) AS locked`);
     if (!rows[0].locked) {
       unlocked = true;
       return false;
@@ -148,7 +171,7 @@ async function withRunLock(fn) {
     try {
       await fn();
     } finally {
-      await client.query('SELECT pg_advisory_unlock(20260420)');
+      await client.query(`SELECT pg_advisory_unlock(${key})`);
       unlocked = true;
     }
     return true;
@@ -161,7 +184,7 @@ async function withRunLock(fn) {
 // The digest alone, for the morning retry (scheduler). Skips while a scrape
 // holds the run lock: that run sends it when it ends.
 async function retryDigest() {
-  await withRunLock(() => sendDailyDigest(store.getPool()));
+  await withLock(RUN_LOCK, sendDailyDigest);
 }
 
 async function runPipeline() {
@@ -171,20 +194,22 @@ async function runPipeline() {
   // initDb gives up after 30 s waiting for a lock (so the site's reads never
   // queue behind it), but that cost the whole night's scrape on 2026-11-27:
   // the next try was the next day's run. It is idempotent, so wait and retry.
+  // The same when the database is still starting, as after a server reboot.
   const INIT_TRIES = 5;
+  const RETRYABLE = ['55P03', '57P03', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']; // lock_timeout, cannot_connect_now
   for (let attempt = 1; ; attempt++) {
     try {
       await store.initDb();
       break;
     } catch (err) {
-      if (err.code !== '55P03' || attempt === INIT_TRIES) throw err; // 55P03: lock_timeout
-      logger.warn(`Schema setup timed out waiting for a lock (try ${attempt}/${INIT_TRIES}), retrying in 2 min`);
+      if (!RETRYABLE.includes(err.code) || attempt === INIT_TRIES) throw err;
+      logger.warn(`Schema setup failed: ${err.message} (try ${attempt}/${INIT_TRIES}), retrying in 2 min`);
       await delay(120000);
     }
   }
 
   const pool = store.getPool();
-  if (!(await withRunLock(() => scrapeAll(pool, startTime)))) {
+  if (!(await withLock(RUN_LOCK, () => scrapeAll(pool, startTime)))) {
     logger.warn('Another pipeline run is already in progress — skipping this run');
   }
 }
@@ -211,16 +236,18 @@ async function scrapeAll(pool, startTime) {
 
     logger.info(`Processing ${companies.length} companies (concurrency=${CONCURRENCY})`);
 
-    const lanes = await Promise.all([
-      runPool(companies.filter(c => !LANES[c.source]), CONCURRENCY, scrapeCompany),
-      ...Object.entries(LANES).map(([source, limit]) =>
-        runPool(companies.filter(c => c.source === source), limit, scrapeCompany)),
-    ]);
-    const allChanges = lanes.flat();
+    const rateLimited = [];
+    let allChanges = await scrapeCompanies(companies, rateLimited);
+    // Once more: by now the blocks have ended (Workday's lasts from about 00:55 to
+    // 01:55 UTC and cost ~220 boards a night; 339 boards ran after it without a 429).
+    if (rateLimited.length > 0) {
+      logger.info(`Retrying ${rateLimited.length} rate-limited boards`);
+      allChanges = allChanges.concat(await scrapeCompanies(rateLimited, []));
+    }
 
     // Best effort: hiding stale jobs must not cost the summary or the digest.
     try {
-      await store.deactivateUnseenJobs(UNSEEN_DAYS);
+      await store.deactivateUnseenJobs(UNSEEN_DAYS, UNSEEN_DAYS_CAPPED);
     } catch (err) {
       logger.error(`Deactivating unseen jobs failed: ${err.message}`);
     }
@@ -255,8 +282,8 @@ async function scrapeAll(pool, startTime) {
     logger.info(`Pipeline completed in ${elapsed}s — ${allChanges.length} total changes`);
   } finally {
     // Here so that nothing failing above (the cleanup, say) costs the digest.
-    await sendDailyDigest(pool);
+    await sendDailyDigest();
   }
 }
 
-module.exports = { runPipeline, retryDigest, backfillWorkdayDetails };
+module.exports = { runPipeline, retryDigest, sendDailyDigest, backfillWorkdayDetails };
