@@ -37,16 +37,21 @@ jobs:
 
             # Common Crawl's index changes about monthly and sheds load, so each of its
             # sources gets one day a week (two a day) with time for long retries; YC's
-            # own directory is read daily. One source failing doesn't block the rest.
+            # own directory is read daily. One source failing doesn't block the rest; all of
+            # them failing means the database or its tunnel is down, and fails the run.
+            # The day is the one 14 hours ago: a run GitHub starts up to 16 hours late still
+            # does its own day's sources (Tuesday's were skipped on 2026-12-16).
             - name: Discover companies
               run: |
                   sources=(ashby greenhouse workable smartrecruiters rippling wellfound workday teamtailor recruitee pinpoint keka personio breezy)
                   today=(yc)
                   for i in "${!sources[@]}"; do
-                      if (( i % 7 == $(date -u +%u) % 7 )); then today+=("${sources[i]}"); fi
+                      if (( i % 7 == $(date -u -d '14 hours ago' +%u) % 7 )); then today+=("${sources[i]}"); fi
                   done
+                  worked=0
                   for s in "${today[@]}"; do
-                      node index.js discover --source "$s" || echo "::warning::discover --source $s failed"
+                      if node index.js discover --source "$s"; then worked=$((worked + 1)); else echo "::warning::discover --source $s failed"; fi
                   done
+                  if (( worked == 0 )); then echo "::error::every source failed"; exit 1; fi
               env:
                   DATABASE_URL: ${{ secrets.DATABASE_URL }}
