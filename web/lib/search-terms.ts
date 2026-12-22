@@ -24,15 +24,10 @@ const SHORT_STOPWORDS = new Set([
   "or", "as", "of", "at", "by", "to", "up", "in", "on", "no", "so",
 ]);
 
-// Only the terms FTS actually loses: `+`/`#` are dropped during tokenization
-// (so "C++", "C#", and "C" all collapse to the same "c" lexeme — tokenizer
-// behavior, not fixed by switching dictionaries), and an all-caps acronym
-// spelled like a stopword ("IT") is dropped outright. "it" counts in any case:
-// in a job search it's the field, not the pronoun. Everything else —
-// "AI", "UK", "front-end", "Engineer," — stays on FTS, which also searches
-// description/location and ignores punctuation.
+// The index normalizes C++, C# and F# even in descriptions. Other symbols
+// and acronyms that English search drops still need a literal title match.
 export function isSpecialTerm(raw: string): boolean {
-  if (/[+#]/.test(raw)) return true;
+  if (/[+#]/.test(raw)) return !/\b(c\+\+|[cf]#)/i.test(raw);
   return /^[A-Z]$/.test(raw) || /^it$/i.test(raw) || (/^[A-Z]{2}$/.test(raw) && SHORT_STOPWORDS.has(raw.toLowerCase()));
 }
 
@@ -40,7 +35,11 @@ export function isSpecialTerm(raw: string): boolean {
 // "node" "js", split_compound_words in src/store/db.js); queries must be
 // split the same way or "Node.js" would look for a lexeme no row has.
 export function tsquerySql(params: SqlParam[], text: string): string {
-  return `websearch_to_tsquery('english', split_compound_words(${pushParam(params, text)}))`;
+  // Keep -fullstack as -"full stack" after splitting. Skip already quoted text.
+  const query = text.replace(/"[^"]*"|(^|\s)-([^"\s]+)/g, (match, space, word) =>
+    word ? `${space}-"${word}"` : match
+  );
+  return `websearch_to_tsquery('english', split_compound_words(${pushParam(params, query)}))`;
 }
 
 function escapeRegex(s: string): string {

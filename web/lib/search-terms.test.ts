@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isSpecialTerm, buildSearchSql, cleanSearch } from "./search-terms.ts";
 
-test("isSpecialTerm flags only what FTS loses: +/# terms, lone caps letters, caps stopwords", () => {
-  assert.equal(isSpecialTerm("C++"), true);
-  assert.equal(isSpecialTerm("C#"), true);
+test("isSpecialTerm flags only symbols and acronyms lost by full-text search", () => {
+  assert.equal(isSpecialTerm("A+"), true);
   for (const t of ["IT", "it", "It"]) assert.equal(isSpecialTerm(t), true, t);
   assert.equal(isSpecialTerm("C"), true);
   assert.equal(isSpecialTerm("of"), false); // lowercase filler, leave to FTS to drop
@@ -17,12 +16,15 @@ test("isSpecialTerm flags only what FTS loses: +/# terms, lone caps letters, cap
   }
 });
 
-test("buildSearchSql: symbol terms get a title regex, distinguishing C/C++/C#", () => {
+test("buildSearchSql: indexed languages search descriptions, bare C still requires a title word", () => {
+  for (const text of ["C++", "c++17", "C#", "F#", "C/C++", "C# .NET", ".NET", "C++ engineer"]) {
+    const sql = buildSearchSql([], text);
+    assert.match(sql, /job_search_ids/, text);
+    assert.doesNotMatch(sql, /title ~\*/, text);
+  }
   const params: (string | number | boolean | string[])[] = [];
-  const sql = buildSearchSql(params, "C++");
-  assert.match(sql, /title ~\*/);
-  assert.doesNotMatch(sql, /job_search_ids/);
-  assert.equal(params[0], "(^|[^a-zA-Z0-9+#])C\\+\\+($|[^a-zA-Z0-9+#])");
+  assert.match(buildSearchSql(params, "C"), /title ~\*/);
+  assert.equal(params[0], "(^|[^a-zA-Z0-9+#])C($|[^a-zA-Z0-9+#])");
 });
 
 test("buildSearchSql: mixed query ANDs a literal title match with FTS on the rest", () => {
@@ -63,6 +65,14 @@ test("cleanSearch: a dash on its own is punctuation, not 'exclude the next word'
 
 test("buildSearchSql: only excluded words ('-senior') never reads the whole index", () => {
   assert.match(buildSearchSql([], "-senior"), /WHERE querytree\(q\) NOT IN \('', 'T'\)/);
+});
+
+test("exclusions still cover the whole term after splitting compound words", () => {
+  for (const word of ["fullstack", "front-end", "Node.js", "AI/ML", "C++17"]) {
+    const params: (string | number | boolean | string[])[] = [];
+    buildSearchSql(params, `engineer -${word} -"data science" "a -b"`);
+    assert.deepEqual(params, [`engineer -"${word}" -"data science" "a -b"`]);
+  }
 });
 
 test("buildSearchSql: a typed place also finds that place's jobs, on top of the text matches", () => {
