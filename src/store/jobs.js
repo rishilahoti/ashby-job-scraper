@@ -357,7 +357,7 @@ async function cleanupOldInactiveJobs(retentionDays = 30) {
 // a page cap, where an open job goes unseen once newer ones push it past the cap.
 // No index on scraped_at: it would stop every nightly touch being a cheap HOT
 // update. Ranged by id (forIdRanges) instead, so no one statement scans it all.
-const CAPPED_SOURCES = ['workday'];
+const CAPPED_SOURCES = ['workday', 'smartrecruiters', 'teamtailor'];
 
 async function deactivateUnseenJobs(days, cappedDays = days) {
   const pool = getPool();

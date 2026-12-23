@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "bigger-boards",
+    date: "2026-12-23",
+    title: "More jobs from the biggest employers",
+    description:
+      "We now check up to 500 jobs per company on SmartRecruiters and Teamtailor, up from 100. Jobs pushed beyond that limit stay listed for two weeks after we last saw them.",
+  },
+  {
     id: "faster-search",
     date: "2026-12-23",
     title: "Searches come back faster",

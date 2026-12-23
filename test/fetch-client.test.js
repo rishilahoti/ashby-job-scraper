@@ -42,6 +42,48 @@ test('fetchJobBoard parses an ashby-shaped { jobs: [...] } response', async () =
   );
 });
 
+// Answers page after page of 100 jobs, like SmartRecruiters (offset) and Teamtailor (page).
+async function fetchPages(source, total, firstTotal = total) {
+  const originalFetch = global.fetch;
+  const requests = [];
+  global.fetch = async (url) => {
+    requests.push(String(url));
+    const { searchParams } = new URL(url);
+    const offset = searchParams.has('page') ? (searchParams.get('page') - 1) * 100 : Number(searchParams.get('offset'));
+    const items = Array.from({ length: Math.max(0, Math.min(100, total - offset)) }, (_, i) => ({ id: offset + i }));
+    return Response.json(source === 'smartrecruiters'
+      ? { offset, totalFound: offset === 0 ? firstTotal : total, content: items }
+      : { title: 'Acme', items, ...(offset + 100 < total && { next_url: 'https://elsewhere.example/page' }) });
+  };
+  try {
+    const board = await fetchJobBoard('acme', source);
+    return { ids: new Set(board.jobs.map((j) => j.id)).size, truncated: Boolean(board.truncated), requests };
+  } finally {
+    global.fetch = originalFetch;
+  }
+}
+
+test('a SmartRecruiters total changing between pages makes the result partial', async () => {
+  const board = await fetchPages('smartrecruiters', 249, 250);
+  assert.deepEqual([board.ids, board.truncated, board.requests.length], [249, true, 3]);
+});
+
+for (const source of ['smartrecruiters', 'teamtailor']) {
+  test(`fetchJobBoard reads every page of a ${source} board, up to 500 jobs`, async () => {
+    const small = await fetchPages(source, 40);
+    assert.deepEqual([small.ids, small.truncated, small.requests.length], [40, false, 1]);
+    const medium = await fetchPages(source, 250);
+    assert.deepEqual([medium.ids, medium.truncated, medium.requests.length], [250, false, 3]);
+    const exact = await fetchPages(source, 500);
+    assert.deepEqual([exact.ids, exact.truncated, exact.requests.length], [500, false, 5]);
+    // Cut off: the diff must not close the jobs past the cap.
+    const huge = await fetchPages(source, 2000);
+    assert.deepEqual([huge.ids, huge.truncated, huge.requests.length], [500, true, 5]);
+    // The next page's address is ours, never one from the response.
+    assert.ok(huge.requests.every((url) => !url.includes('elsewhere')));
+  });
+}
+
 test('fetchJobBoard sends includeCompensation query param for ashby', async () => {
   let receivedQuery;
   await withServer(

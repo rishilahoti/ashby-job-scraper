@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     );
     const existingRow = existingBySlug.rows[0];
 
-    let result: { jobs: unknown[]; name: string | null };
+    let result: { jobs: unknown[]; name: string | null; truncated?: boolean };
     try {
       result = await fetchJobBoard(slug, source, { maxRetries: 1, timeoutMs: 15000 });
     } catch (err) {
@@ -213,9 +213,10 @@ export async function POST(request: NextRequest) {
     // Mirrors src/store/jobs.js markRemovedJobs — without this, a job pulled from a
     // company here and never revisited manually stays is_active=TRUE until the
     // scheduler happens to re-scrape it (last_scraped_at was just bumped above, so
-    // that can be delayed indefinitely by repeat manual adds).
+    // that can be delayed indefinitely by repeat manual adds). Not when the list was
+    // cut off at the page cap: the jobs past it are still open.
     let removed = 0;
-    if (seenJobIds.length > 0) {
+    if (seenJobIds.length > 0 && !result.truncated) {
       const { rowCount } = await query(
         `UPDATE jobs SET is_active = FALSE, updated_at = NOW()
          WHERE company = $1 AND source = $2 AND (board = $4 OR board IS NULL) AND is_active = TRUE

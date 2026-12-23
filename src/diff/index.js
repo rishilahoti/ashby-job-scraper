@@ -40,7 +40,7 @@ async function addDescription(job, adapter, budget) {
   if (!job.description) job.contentHash += NO_DESCRIPTION;
 }
 
-// `partial`: the board's list was cut off (Workday's page cap), so a job
+// `partial`: the board's list was cut off at a page cap, so a job
 // missing from it isn't closed; deactivateUnseenJobs hides it after two weeks.
 async function detectChanges(normalizedJobs, company, source, slug, partial = false) {
   // The board's identity, lowercased the same way here and in the +Add route
