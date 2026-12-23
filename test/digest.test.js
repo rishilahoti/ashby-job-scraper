@@ -6,7 +6,7 @@ const { computeStoredScore } = require('../src/intelligence/rules-engine');
 const { classifyNiche, NICHE_LABELS } = require('../src/digest/niche');
 const { buildDigest, pickTopJobs, copyFacts } = require('../src/digest/content');
 const { checkCopy } = require('../src/digest/writer');
-const { postSlots, littleText } = require('../src/linkedin');
+const { postSlots, littleText, mentionPage } = require('../src/linkedin');
 
 test('every niche in rules.json has a display label', () => {
   for (const niche of Object.keys(rules.niches)) assert.ok(NICHE_LABELS[niche], niche);
@@ -234,13 +234,20 @@ test('post 1: a busy day\'s shipped list gives way so the post fits LinkedIn', (
 
 test('buildDigest: the email says when each post goes out', () => {
   const postAt = postSlots(3, new Date('2026-10-04T00:10:00Z'));
-  const { text, posts } = buildDigest({ ...baseData(), postAt, profileAt: postAt[0] });
-  assert.match(text, /== Post 1: platform update · posts itself at 09:00 IST · on your profile too at 09:00 IST/);
+  const { text, posts } = buildDigest({ ...baseData(), postAt, profileAt: new Date('2026-10-04T06:30:00Z') });
+  assert.match(text, /== Post 1: platform update · posts itself at 09:00 IST · on your profile too at 12:00 IST, with the Page tagged/);
   assert.match(text, /These post themselves on the Ashby Jobs LinkedIn page at 09:00, 15:00 and 21:00 IST\./);
   assert.match(text, /== Post 3: today's jobs \(hook B\) · posts itself at 21:00 IST/);
   assert.doesNotMatch(text, /week in review|best jobs of the week/);
-  // The Page's posts; the profile gets posts[0].
   assert.equal(posts.length, 3);
+});
+
+test('the profile gets the update plus a follow line, and still fits with the Page mentions', () => {
+  const shipped = Array.from({ length: 30 }, (_, i) => ({ number: i, title: `Pull request ${i}: ${'x'.repeat(120)}`, url: 'u' }));
+  const { posts, profilePost } = buildDigest(baseData({ shipped }));
+  assert.match(profilePost, /\nFollow Ashby Jobs here for new jobs every day\.\nFree, no sign-up: /);
+  assert.doesNotMatch(posts[0], /Follow Ashby Jobs/);
+  assert.ok(mentionPage(profilePost, '145286236').length <= 3000);
 });
 
 test('buildDigest: a late digest drops the update, it never posts in the evening', () => {

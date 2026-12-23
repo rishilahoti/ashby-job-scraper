@@ -164,8 +164,8 @@ async function runDigest(pool, { since, dryRun = false } = {}) {
   // slots still ahead.
   const slots = linkedin.enabled('page') ? linkedin.postSlots(3, until) : [];
   const late = linkedin.enabled('page') && !slots.length ? ' LinkedIn: nothing posts itself on the page today (its times have passed).' : '';
-  // The profile, every day: the same update, at 09:00 IST.
-  let profileSlots = linkedin.enabled('profile') ? linkedin.postSlots(1, until) : [];
+  // The profile, four days a week: the same update at noon, with the Page tagged.
+  let profileSlots = linkedin.enabled('profile') ? linkedin.profileSlots(until) : [];
   let email = buildDigest({ ...data, copy, copyNote: note + late, postAt: slots.length ? slots : null, profileAt: profileSlots[0] });
 
   if (dryRun) {
@@ -199,7 +199,7 @@ async function runDigest(pool, { since, dryRun = false } = {}) {
   let profileQueued = true;
   if (profileSlots.length) {
     try {
-      profileQueued = await linkedin.schedulePosts(pool, [email.posts[0]], profileSlots, 'profile');
+      profileQueued = await linkedin.schedulePosts(pool, [email.profilePost], profileSlots, 'profile');
       if (profileQueued) logger.info('Queued the LinkedIn profile post');
     } catch (err) {
       profileQueued = false;
