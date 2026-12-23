@@ -44,6 +44,9 @@ function jobsBody(data, jobs) {
 
 // LinkedIn rejects posts over 3,000 characters, counted here after escaping.
 const MAX_POST = 3000;
+// Kept free in the update, for what the profile's copy adds: the follow line
+// and the Page mentions' markup (src/linkedin mentionPage).
+const PROFILE_ROOM = 200;
 // The hooks are written after the jobs are picked: checkCopy caps a line at
 // 160 characters, and escaping can at most double it.
 const HOOK_ROOM = 2 * 160;
@@ -151,6 +154,9 @@ function buildPost1(data, day) {
   return withShipped(lines.slice(0, shippedAt), shippedLines, lines.slice(shippedAt));
 }
 
+// The update as the profile posts it: the same, plus where to follow.
+const profileCopy = (post1) => post1.replace('\nFree, no sign-up: ', '\nFollow Ashby Jobs here for new jobs every day.\nFree, no sign-up: ');
+
 // Up to 30 merged PRs can make a post too long for LinkedIn: the shipped
 // list gives way first, from the bottom.
 function withShipped(before, shippedLines, after) {
@@ -160,7 +166,7 @@ function withShipped(before, shippedLines, after) {
       ? ['', 'Shipped:', ...shippedLines.slice(0, n).map((s) => `→ ${s}`), ...(more ? [`→ …and ${more} more`] : [])]
       : [];
     const post = [...before, ...shippedPart, ...after].join('\n');
-    if (!n || littleText(post).length <= MAX_POST) return post;
+    if (!n || littleText(post).length <= MAX_POST - PROFILE_ROOM) return post;
   }
 }
 
@@ -235,7 +241,7 @@ function buildDigest(data) {
     ? `these post themselves on the Ashby Jobs LinkedIn page at ${joinAnd(due.map(ist))} IST`
     : 'posts below are ready to copy into the Ashby Jobs LinkedIn page';
   const posts = [
-    [`Post 1: platform update${when(0)}${data.profileAt ? ` · on your profile too at ${ist(data.profileAt)} IST` : ''}`, post1],
+    [`Post 1: platform update${when(0)}${data.profileAt ? ` · on your profile too at ${ist(data.profileAt)} IST, with the Page tagged and a line to follow it` : ''}`, post1],
     ...jobPosts.map((p, i) => [`Post ${i + 2}: today's jobs (hook ${'AB'[i]})${when(i + 1)}`, p]),
   ];
   const noJobsNote = picked.length ? '' : 'No new software jobs in this window, so skip the jobs posts today.';
@@ -286,7 +292,7 @@ function buildDigest(data) {
   <p style="margin:28px 0 0;font-size:12px;color:#A8A29E"><a href="${escapeHtml(SITE_URL)}" style="color:#473bce">${escapeHtml(SITE_URL)}</a></p>
 </div>`;
 
-  return { subject, text, html, posts: [post1, ...jobPosts] };
+  return { subject, text, html, posts: [post1, ...jobPosts], profilePost: profileCopy(post1) };
 }
 
 // What Groq may write about (writer.js): every number in its copy has to

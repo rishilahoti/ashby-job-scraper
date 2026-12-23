@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { littleText, postSlots, enabled, expiringTokens } = require('../src/linkedin');
+const { littleText, mentionPage, postSlots, profileSlots, enabled, expiringTokens } = require('../src/linkedin');
 
 test('littleText escapes what LinkedIn reserves and keeps hashtags', () => {
   assert.equal(littleText('1. ML Engineer at Acme (Remote)'), '1. ML Engineer at Acme \\(Remote\\)');
@@ -25,6 +25,22 @@ test('postSlots: 09:00, 15:00 and 21:00 IST every day; a late digest drops the p
   // Weekdays too: the Page posts every day.
   assert.equal(postSlots(3, new Date('2026-10-09T00:15:00Z')).length, 3);
   assert.deepEqual(iso(postSlots(1, new Date('2026-10-11T00:15:00Z'))), ['2026-10-11T03:30:00.000Z']);
+});
+
+test('profileSlots: noon IST on the four days WhatRunsIndia leaves free', () => {
+  // Monday 2026-12-28 to Sunday 2027-01-03, at the digest's time.
+  const week = Array.from({ length: 7 }, (_, i) => profileSlots(new Date(Date.UTC(2026, 11, 28 + i, 0, 15))));
+  assert.deepEqual(week.map((s) => s.length), [0, 1, 0, 1, 0, 1, 1]);
+  assert.equal(week[1][0].toISOString(), '2026-12-29T06:30:00.000Z');
+  assert.deepEqual(profileSlots(new Date('2026-12-29T07:00:00Z')), []);
+});
+
+test('mentionPage links every "Ashby Jobs" to the Page and nothing else', () => {
+  assert.equal(
+    mentionPage('Building Ashby Jobs (daily). Boards: Ashby, Lever. Follow Ashby Jobs here.', '42'),
+    'Building @[Ashby Jobs](urn:li:organization:42) \\(daily\\). Boards: Ashby, Lever. Follow @[Ashby Jobs](urn:li:organization:42) here.'
+  );
+  assert.equal(mentionPage('Ashby Jobs', ''), 'Ashby Jobs');
 });
 
 test('expiringTokens: from 10 days before, only for what posts, and only when the date is set', () => {
