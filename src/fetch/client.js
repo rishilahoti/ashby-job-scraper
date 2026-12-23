@@ -199,7 +199,7 @@ async function fetchOnce(url, options, slug, source, { extractJobs, parse = JSON
         );
       }
 
-      return { jobs, name: name?.(data, jobs) || null, more: Boolean(hasMore?.(data)) };
+      return { jobs, name: name?.(data, jobs) || null, more: Boolean(hasMore?.(data)), totalFound: data?.totalFound };
     } catch (err) {
       // Network failures, timeouts, and bad JSON aren't FetchErrors — treat
       // them as retryable, same as the old "no status code" axios case.
@@ -337,15 +337,19 @@ async function fetchJobBoard(slug, source = 'ashby', limits = { maxRetries: conf
   const options = request.headers ? { headers: request.headers } : {};
   const jobs = [];
   let board;
+  let totalChanged = false;
   for (let page = 0; page < MAX_PAGES; page++) {
+    const previousTotal = board?.totalFound;
     board = await fetchOnce(request.buildUrl(slug, page), options, slug, source, request, limits);
+    // A changing SmartRecruiters total can shift a live job behind the next offset.
+    if (page > 0 && board.totalFound !== previousTotal) totalChanged = true;
     jobs.push(...board.jobs);
     if (!board.more) break;
   }
   logger.info(`Fetched ${jobs.length} jobs from ${slug} (${source})`);
   // Cut off at the cap: the diff mustn't close the jobs past it. 189 boards read only
   // to their first 100 jobs closed ~2,000 open ones a weeknight (2026-12-22).
-  return { jobs, name: board.name, truncated: board.more };
+  return { jobs, name: board.name, truncated: board.more || totalChanged };
 }
 
 module.exports = { fetchJobBoard, FetchError };

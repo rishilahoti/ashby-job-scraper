@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-23",
     title: "More jobs from the biggest employers",
     description:
-      "Companies on SmartRecruiters and Teamtailor used to show only their first 100 jobs. Now up to 500 are listed, and open jobs no longer disappear when a company posts new ones.",
+      "We now check up to 500 jobs per company on SmartRecruiters and Teamtailor, up from 100. Jobs pushed beyond that limit stay listed for two weeks after we last saw them.",
   },
   {
     id: "faster-search",
