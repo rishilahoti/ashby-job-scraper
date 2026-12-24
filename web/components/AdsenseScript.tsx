@@ -10,7 +10,7 @@ let hardNavigation = false;
 // especially) would keep showing there, which AdSense policy forbids. So from
 // the first ad page on, same-site links and Back/Forward do full page loads, and
 // every page without this component starts without the library. The cost is SPA
-// speed, only after someone has opened a job page with ads.
+// speed, only after someone has opened the hiring report with ads.
 export default function AdsenseScript() {
   useEffect(() => {
     if (hardNavigation) return; // listeners live for the page; never removed

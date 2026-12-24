@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { getJobs, getTopCompanies, getStats, getTopLocations } from "@/lib/query";
 import { POSITIVE_TAG_OPTIONS } from "@/lib/scoring";
@@ -74,6 +75,7 @@ export default async function FeedPage() {
           <Stat label="Jobs" value={stats.total} />
           <Stat label="Companies" value={stats.companies} />
         </div>
+        <Link href="/insights" className="text-sm text-signal font-medium hover:underline">Hiring insights →</Link>
       </div>
 
       <Suspense fallback={null}>

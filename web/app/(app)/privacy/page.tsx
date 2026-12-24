@@ -15,7 +15,7 @@ export default function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="font-display text-xl font-bold tracking-tight mb-2">Privacy policy</h1>
-      <p className="text-xs text-ink-muted mb-6">Last updated December 15, 2026</p>
+      <p className="text-xs text-ink-muted mb-6">Last updated December 24, 2026</p>
 
       <p className={P}>
         Ashby Jobs (jobs.whatrunsindia.com) lists public job postings from company career pages. You can
@@ -67,7 +67,7 @@ export default function PrivacyPage() {
 
       <h2 className={H2}>Advertising</h2>
       <p className={P}>
-        Some pages show ads from Google AdSense. Third-party vendors, including Google, use cookies to
+        Our hiring insights report may show ads from Google AdSense. Third-party vendors, including Google, use cookies to
         serve ads based on your prior visits to this and other websites. Google&apos;s advertising
         cookies let it and its partners serve ads based on those visits.
       </p>

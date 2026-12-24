@@ -8,6 +8,7 @@ export const revalidate = 86400;
 
 const staticUrls: MetadataRoute.Sitemap = [
   { url: `${siteUrl}/home`, lastModified: new Date(), changeFrequency: "weekly", priority: 1.0 },
+  { url: `${siteUrl}/insights`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
   { url: `${siteUrl}/open-source`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
   { url: `${siteUrl}/privacy`, lastModified: new Date(), changeFrequency: "yearly", priority: 0.3 },
   { url: siteUrl, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9 },
