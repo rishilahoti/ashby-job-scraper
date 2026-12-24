@@ -29,7 +29,7 @@ export default async function JobInsights({ job }: { job: JobDetail }) {
       )}
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-signal font-medium">
         <Link href={similarJobsHref(job)} prefetch={false} className="hover:underline">
-          {group || job.matchedKeywords.length ? "Browse similar roles" : `More from ${job.company}`} →
+          {group ? "Browse similar roles" : `More from ${job.company}`} →
         </Link>
         <Link href="/insights" className="hover:underline">Hiring insights &amp; methodology →</Link>
       </div>

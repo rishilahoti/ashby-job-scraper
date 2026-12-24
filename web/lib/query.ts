@@ -3,7 +3,7 @@ import { query, feedQuery, EMPTY_ON_DB_ERROR } from "./db";
 import rulesData from "../../src/config/rules.json";
 import { type SqlParam, pushParam, buildSearchSql, tsquerySql } from "./search-terms";
 import { employmentTypeSql } from "./employment-type";
-import { ANNUAL_MIDPOINT, REPORT_SQL, type HiringReport, type JobDetail } from "./insights";
+import { ANNUAL_MIDPOINT, REPORT_SQL, TECH_GROUPS, type HiringReport, type JobDetail } from "./insights";
 import type { JobWithScore, JobFilters, PaginatedResult } from "./types";
 
 // Freshness boost is time-decaying (published_at vs now), so it's computed inline in
@@ -267,9 +267,9 @@ export async function getJobById(jobId: string): Promise<JobDetail | null> {
 // changes the cache key without shortening the job pages' own ISR lifetime.
 const cachedReport = unstable_cache(async (asOf: string): Promise<HiringReport> => {
   const skills = [...rulesData.tags, "python", "react", "node", "typescript", "javascript"];
-  const { rows } = await feedQuery<Omit<HiringReport, "asOf">>(REPORT_SQL, [`${asOf}T00:00:00Z`, skills]);
+  const { rows } = await feedQuery<Omit<HiringReport, "asOf">>(REPORT_SQL, [`${asOf}T00:00:00Z`, skills, TECH_GROUPS]);
   return { asOf, ...rows[0] };
-}, ["hiring-report"], { revalidate: 86400 });
+}, ["hiring-report-2"], { revalidate: 86400 });
 
 // Keep today's snapshot even if heavy job traffic evicts it from Next's 50 MB cache.
 let today: HiringReport | undefined;

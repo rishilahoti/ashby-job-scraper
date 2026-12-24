@@ -10,6 +10,7 @@ export const revalidate = 3600;
 export const metadata: Metadata = {
   title: "Changelog",
   description: "What's new on Ashby Jobs.",
+  alternates: { canonical: "/changelog" },
 };
 
 export default function ChangelogPage() {

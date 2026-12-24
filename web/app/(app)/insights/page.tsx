@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import AdsenseScript from "@/components/AdsenseScript";
-import { canShowReportAds, dateRange, formatNumber, share, type Trend } from "@/lib/insights";
+import { canShowReportAds, dateRange, formatNumber, share, TECH_GROUPS, type Trend } from "@/lib/insights";
 import { getHiringReport } from "@/lib/query";
 
 export const revalidate = 3600;
@@ -20,6 +20,7 @@ const table = "w-full text-right text-sm tabular-nums [&_th]:font-medium [&_th]:
 
 function Rankings({ label, filter, rows }: { label: string; filter: "tags" | "company"; rows: Trend[] }) {
   if (!rows.length) return null;
+  const scope = filter === "tags" ? `&department=${encodeURIComponent(TECH_GROUPS.join(","))}` : "";
   return (
     <section>
       <h2 className={heading}>{label}</h2>
@@ -29,7 +30,7 @@ function Rankings({ label, filter, rows }: { label: string; filter: "tags" | "co
           {rows.map(({ name, recent, previous }) => (
             <tr key={name}>
               <td className="wrap-anywhere">
-                <Link href={`/?${filter}=${encodeURIComponent(name)}&sort=newest`} prefetch={false} className="text-signal hover:underline">{name}</Link>
+                <Link href={`/?${filter}=${encodeURIComponent(name)}${scope}&sort=newest`} prefetch={false} className="text-signal hover:underline">{name}</Link>
               </td>
               <td>{formatNumber(recent)}</td><td className="text-ink-secondary">{formatNumber(previous)}</td>
             </tr>
@@ -102,7 +103,7 @@ export default async function InsightsPage() {
 
       <div className="grid gap-8 md:grid-cols-2">
         <Rankings label="Companies with the most openings" filter="company" rows={employers} />
-        <Rankings label="Most mentioned skills" filter="tags" rows={skills} />
+        <Rankings label="Most mentioned skills in technical roles" filter="tags" rows={skills} />
       </div>
 
       {salaries.length > 0 && (
@@ -131,7 +132,7 @@ export default async function InsightsPage() {
       <section id="method" className={`border-t border-edge pt-6 space-y-3 ${note}`}>
         <h2 className={`${heading} text-ink`}>How we count</h2>
         <p>We compare two complete seven-day periods in UTC, refreshed daily from public career pages. Each open job ID counts once, using the earliest record we have for it. This measures our coverage of open listings. A listing can predate our discovery, appear under another ID or represent multiple positions.</p>
-        <p>Overall counts include unclassified jobs, which we omit from the department tables. Employers can include recruitment agencies. Skill tags come from titles and descriptions, so a mention may be optional. Remote roles may have location restrictions.</p>
+        <p>Overall counts include unclassified jobs, which we omit from the department tables. Employers can include recruitment agencies. Skill counts cover Engineering, Data &amp; AI, Security and IT. The tags come from titles and descriptions, so a mention may be optional. Remote roles may have location restrictions.</p>
         <p>We estimate experience from the title and years mentioned in the description. Senior and lead titles imply at least five years in our model, and staff or principal titles imply eight. Check the original listing for the actual requirements.</p>
         <p>We require at least ten valid annual ranges per department and currency. We exclude missing or reversed bounds and keep ranges within 10,000–1,000,000 for USD, CAD, GBP and EUR, or 100,000–30,000,000 for INR. We never convert hourly pay or exchange currencies.</p>
         <Link className="inline-block text-signal hover:underline" href="/feedback">Report a data issue →</Link>

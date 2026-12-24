@@ -25,10 +25,17 @@ export function dateRange(asOf: string, offset: number, days = 7) {
 export const formatNumber = (value: number) => Math.round(value).toLocaleString("en-US");
 export const share = (part: number, total: number) => total ? `${(100 * part / total).toFixed(1)}%` : "—";
 
+// Tags match plain words, so outside technical roles they mislead: "react
+// calmly" tags a nurse with react.
+export const TECH_GROUPS = ["Engineering", "Data & AI", "Security", "IT"];
+// "Mentor junior engineers" tags a senior role with junior.
+const LEVEL_TAGS = ["new grad", "entry level", "junior", "intern"];
+
 export function similarJobsHref(job: Pick<JobDetail, "departmentGroup" | "matchedKeywords" | "remote" | "company">) {
   const params = new URLSearchParams();
   if (job.departmentGroup && job.departmentGroup !== "Other") params.set("department", job.departmentGroup);
-  if (job.matchedKeywords.length) params.set("tags", job.matchedKeywords[0]);
+  const tag = TECH_GROUPS.includes(job.departmentGroup ?? "") && job.matchedKeywords.find(t => !LEVEL_TAGS.includes(t));
+  if (tag) params.set("tags", tag);
   if (!params.size) params.set("company", job.company);
   if (job.remote) params.set("remote", "true");
   params.set("sort", "newest");
@@ -76,7 +83,7 @@ export const REPORT_SQL = `
     HAVING bool_or(latest) ORDER BY recent DESC, name LIMIT 8
   ), skills AS (
     SELECT tag AS name, count(*) FILTER (WHERE latest) AS recent, count(*) FILTER (WHERE NOT latest) AS previous
-    FROM recent, unnest(matched_keywords) AS tag WHERE tag = ANY($2::text[])
+    FROM recent, unnest(matched_keywords) AS tag WHERE tag = ANY($2::text[]) AND dept = ANY($3::text[])
     GROUP BY tag HAVING bool_or(latest) ORDER BY recent DESC, name LIMIT 8
   ), salaries AS (
     SELECT dept AS department, currency, count(*) AS samples,
