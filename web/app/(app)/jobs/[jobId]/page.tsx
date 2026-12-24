@@ -8,7 +8,7 @@ import StatusButton from "@/components/StatusButton";
 import SourceTag from "@/components/SourceTag";
 import { hasContent } from "@/lib/content";
 import { employmentTypes } from "@/lib/employment-type";
-import AdsenseScript from "@/components/AdsenseScript";
+import JobInsights from "@/components/JobInsights";
 
 // Scraper runs daily, so a day-old render is at most one scrape behind — and
 // crawlers re-fetching within the day hit the cache instead of a render.
@@ -133,9 +133,6 @@ export default async function JobDetailPage({
 
   return (
     <div className="max-w-3xl mx-auto">
-      {/* Ads only where there's something to read (AdSense policy: no ads on
-          screens without publisher content). The feed is navigation, so none there. */}
-      {hasContent(job) && <AdsenseScript />}
       <script
         type="application/ld+json"
         // job.title/description/company come from externally-scraped, employer-controlled
@@ -231,10 +228,12 @@ export default async function JobDetailPage({
         <StatusButton jobId={job.jobId} targetStatus="ignored" label="Ignore" />
       </div>
 
+      {job.isActive && <JobInsights job={job} />}
+
       {/* Description */}
       <div className="prose-custom">
         <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted mb-3">
-          Description
+          Employer description
         </p>
         <div
           className="text-sm leading-relaxed text-ink-secondary whitespace-pre-wrap"

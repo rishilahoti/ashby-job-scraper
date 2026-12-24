@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "hiring-insights",
+    date: "2026-12-24",
+    title: "Compare roles with hiring insights",
+    description:
+      "Open Hiring insights from the feed to compare remote work, experience, pay and skill mentions across recent listings. Job pages now link to similar roles and show department benchmarks where we have enough data.",
+  },
+  {
     id: "bigger-boards",
     date: "2026-12-23",
     title: "More jobs from the biggest employers",
@@ -336,7 +343,7 @@ export const NOTIFICATIONS: AppNotification[] = [
     id: SPONSOR_ID,
     kicker: "Free & open source",
     title: "Like Ashby Jobs? Sponsor it",
-    description: "No ads, no paywall. Sponsors keep the daily scraper and the servers running.",
+    description: "No paywall. Sponsors help keep the daily scraper and the servers running.",
     action: { label: "Sponsor ♥", href: SPONSOR_URL, external: true },
   },
 ];

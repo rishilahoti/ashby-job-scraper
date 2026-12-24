@@ -22,7 +22,7 @@ export default function NotificationStack() {
   const [surveyOpen, closeSurvey] = useSurveyOpen();
   const pathname = usePathname();
   // On a phone the card would cover the feedback form it links to.
-  if (!dismissed || pathname === "/feedback") return null;
+  if (!dismissed || pathname === "/feedback" || pathname === "/insights") return null;
   const items = visibleNotifications(dismissed);
   const partner = partnerLive() && !dismissed.has(partnerDismissId());
   if (items.length === 0 && !surveyOpen && !partner) return null;

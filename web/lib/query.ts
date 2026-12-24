@@ -3,6 +3,7 @@ import { query, feedQuery, EMPTY_ON_DB_ERROR } from "./db";
 import rulesData from "../../src/config/rules.json";
 import { type SqlParam, pushParam, buildSearchSql, tsquerySql } from "./search-terms";
 import { employmentTypeSql } from "./employment-type";
+import { ANNUAL_MIDPOINT, REPORT_SQL, type HiringReport, type JobDetail } from "./insights";
 import type { JobWithScore, JobFilters, PaginatedResult } from "./types";
 
 // Freshness boost is time-decaying (published_at vs now), so it's computed inline in
@@ -252,13 +253,27 @@ export async function getJobs(
 // last good render instead of caching a 404 for a job that exists.
 // A job_id can exist under several company names: the open copy, like getJobsByIds. The
 // closed one showed "no longer available" for 419 open jobs (2026-12).
-export async function getJobById(jobId: string): Promise<JobWithScore | null> {
-  const { rows } = await query<JobWithScore>(
-    `SELECT ${LIST_COLUMNS} FROM jobs WHERE job_id = $1 ORDER BY is_active DESC, updated_at DESC LIMIT 1`,
+export async function getJobById(jobId: string): Promise<JobDetail | null> {
+  const { rows } = await query<JobDetail>(
+    `SELECT ${LIST_COLUMNS}, department_group AS "departmentGroup", min_years AS "minYears",
+       ${ANNUAL_MIDPOINT} AS "annualMidpoint"
+     FROM jobs WHERE job_id = $1 ORDER BY is_active DESC, updated_at DESC LIMIT 1`,
     [jobId]
   );
   return rows[0] ?? null;
 }
+
+// One small result shared by the report and all job pages. A new UTC date
+// changes the cache key without shortening the job pages' own ISR lifetime.
+const cachedReport = unstable_cache(async (asOf: string): Promise<HiringReport> => {
+  const skills = [...rulesData.tags, "python", "react", "node", "typescript", "javascript"];
+  const { rows } = await feedQuery<Omit<HiringReport, "asOf">>(REPORT_SQL, [`${asOf}T00:00:00Z`, skills]);
+  return { asOf, ...rows[0] };
+}, ["hiring-report"], { revalidate: 86400 });
+
+export const getHiringReport = withStaleFallback(
+  shareRunning(() => cachedReport(new Date().toISOString().slice(0, 10))), null
+);
 
 // No is_active filter — this backs the Applied/Ignored pages, which must
 // still show a job someone marked before it closed (JobRow flags !isActive
