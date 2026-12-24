@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-24",
     title: "Compare roles with hiring insights",
     description:
-      "Open Hiring insights from the feed to compare remote work, experience, pay and skill mentions across recent listings. Job pages now link to similar roles and show department benchmarks where we have enough data.",
+      "Open Hiring insights from the feed to compare remote work, experience, pay and skill mentions across recent listings. Job pages now link to similar roles and show department benchmarks where we have enough data. Google ads may now appear only on that report, no longer on job pages.",
   },
   {
     id: "bigger-boards",

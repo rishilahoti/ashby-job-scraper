@@ -26,7 +26,7 @@ test("first discovery survives a company rename, even if the original copy close
                      ('latest','C',7,true), ('latest','CC',2,true),
                      ('closed','D',1,false), ('today','E',0,true)) v(job_id, company, age, is_active)
       )
-      SELECT * FROM (${REPORT_SQL}) report`, ["2026-11-05T00:00:00Z", []]);
+      SELECT * FROM (${REPORT_SQL}) report`, ["2026-11-05T00:00:00Z", [], []]);
     assert.deepEqual(rows[0].departments, [{ name: "Engineering", recent: 1, previous: 1, remote: 0, known: 0, early: 0 }]);
     assert.deepEqual(rows[0].salaries, []);
   } finally {
@@ -60,4 +60,9 @@ test("similar roles link to real feed filters, without claiming a resume match",
   assert.equal(link, "/?department=Data+%26+AI&tags=python&remote=true&sort=newest");
   assert.equal(similarJobsHref({ departmentGroup: "Other", matchedKeywords: [], remote: false, company: "A&B" }),
     "/?company=A%26B&sort=newest");
+  const href = (departmentGroup: string, matchedKeywords: string[]) =>
+    similarJobsHref({ departmentGroup, matchedKeywords, remote: false, company: "A" });
+  assert.equal(href("Healthcare", ["react"]), "/?department=Healthcare&sort=newest");
+  assert.equal(href("Engineering", ["junior", "python"]), "/?department=Engineering&tags=python&sort=newest");
+  assert.equal(href("Engineering", ["junior"]), "/?department=Engineering&sort=newest");
 });
