@@ -130,7 +130,7 @@ export default async function InsightsPage() {
       )}
       <section id="method" className={`border-t border-edge pt-6 space-y-3 ${note}`}>
         <h2 className={`${heading} text-ink`}>How we count</h2>
-        <p>We compare two complete seven-day periods in UTC, refreshed daily from public career pages. Each open job ID counts once, by the first time we saw it in this window. This measures our coverage of open listings. A listing can predate our discovery, appear under another ID or represent multiple positions.</p>
+        <p>We compare two complete seven-day periods in UTC, refreshed daily from public career pages. Each open job ID counts once, using the earliest record we have for it. This measures our coverage of open listings. A listing can predate our discovery, appear under another ID or represent multiple positions.</p>
         <p>Overall counts include unclassified jobs, which we omit from the department tables. Employers can include recruitment agencies. Skill tags come from titles and descriptions, so a mention may be optional. Remote roles may have location restrictions.</p>
         <p>We estimate experience from the title and years mentioned in the description. Senior and lead titles imply at least five years in our model, and staff or principal titles imply eight. Check the original listing for the actual requirements.</p>
         <p>We require at least ten valid annual ranges per department and currency. We exclude missing or reversed bounds and keep ranges within 10,000–1,000,000 for USD, CAD, GBP and EUR, or 100,000–30,000,000 for INR. We never convert hourly pay or exchange currencies.</p>

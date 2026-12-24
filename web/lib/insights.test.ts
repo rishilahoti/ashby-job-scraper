@@ -1,10 +1,37 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canShowReportAds, dateRange, share, similarJobsHref } from "./insights.ts";
+import { Client } from "pg";
+import { canShowReportAds, dateRange, REPORT_SQL, share, similarJobsHref } from "./insights.ts";
 
 test("report dates cover seven complete UTC days, including across New Year", () => {
   assert.equal(dateRange("2027-01-03", 0), "Dec 27, 2026 – Jan 2, 2027");
   assert.equal(dateRange("2027-01-03", 7), "Dec 20, 2026 – Dec 26, 2026");
+  assert.equal(dateRange("2027-01-03", 0, 14), "Dec 20, 2026 – Jan 2, 2027");
+});
+
+const localDb = /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(process.env.DATABASE_URL ?? "");
+test("first discovery survives a company rename, even if the original copy closed", { skip: !localDb }, async () => {
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const { rows } = await db.query(`
+      WITH jobs AS (
+        SELECT row_number() OVER () AS id, job_id, company, is_active,
+          $1::timestamptz - age * interval '24 hours' AS created_at,
+          'Engineering' AS department_group, false AS remote, NULL::int AS min_years,
+          '{}'::text[] AS matched_keywords, 'USD' AS compensation_currency,
+          'YEAR' AS compensation_interval, 100000 AS compensation_min, 120000 AS compensation_max
+        FROM (VALUES ('old','A',20,true), ('old','AA',1,true),
+                     ('prior','B',10,false), ('prior','BB',1,true),
+                     ('latest','C',7,true), ('latest','CC',2,true),
+                     ('closed','D',1,false), ('today','E',0,true)) v(job_id, company, age, is_active)
+      )
+      SELECT * FROM (${REPORT_SQL}) report`, ["2026-11-05T00:00:00Z", []]);
+    assert.deepEqual(rows[0].departments, [{ name: "Engineering", recent: 1, previous: 1, remote: 0, known: 0, early: 0 }]);
+    assert.deepEqual(rows[0].salaries, []);
+  } finally {
+    await db.end();
+  }
 });
 
 test("a missing or thin report cannot carry ads", () => {

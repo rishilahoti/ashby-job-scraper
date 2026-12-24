@@ -271,9 +271,13 @@ const cachedReport = unstable_cache(async (asOf: string): Promise<HiringReport> 
   return { asOf, ...rows[0] };
 }, ["hiring-report"], { revalidate: 86400 });
 
-export const getHiringReport = withStaleFallback(
-  shareRunning(() => cachedReport(new Date().toISOString().slice(0, 10))), null
-);
+// Keep today's snapshot even if heavy job traffic evicts it from Next's 50 MB cache.
+let today: HiringReport | undefined;
+export const getHiringReport = withStaleFallback(shareRunning(async () => {
+  const asOf = new Date().toISOString().slice(0, 10);
+  if (today?.asOf !== asOf) today = await cachedReport(asOf);
+  return today;
+}), null);
 
 // No is_active filter — this backs the Applied/Ignored pages, which must
 // still show a job someone marked before it closed (JobRow flags !isActive

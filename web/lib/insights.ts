@@ -48,17 +48,22 @@ export const ANNUAL_MIDPOINT = `CASE WHEN compensation_interval = 'YEAR'
       OR (compensation_currency = 'INR' AND compensation_min >= 100000 AND compensation_max <= 30000000)
     ) THEN ((compensation_min + compensation_max) / 2)::float8 END`;
 
-// One bounded scan for the whole report. job_id is also the public URL, even
-// when two company spellings point to the same listing.
+// Start with the active-created index, then use the job_id index to check
+// older spellings (including closed copies) before assigning a week.
 export const REPORT_SQL = `
-  WITH recent AS (
-    SELECT DISTINCT ON (job_id) COALESCE(department_group, 'Other') AS dept,
+  WITH candidates AS (
+    SELECT DISTINCT ON (job_id) job_id, COALESCE(department_group, 'Other') AS dept,
       trim(company) AS company, remote, min_years, matched_keywords,
-      created_at >= $1::timestamptz - 7 * interval '24 hours' AS latest,
       compensation_currency AS currency, ${ANNUAL_MIDPOINT} AS midpoint
     FROM jobs
-    WHERE is_active AND created_at >= $1::timestamptz - 14 * interval '24 hours' AND created_at < $1::timestamptz
+    WHERE is_active AND created_at >= $1::timestamptz - 14 * interval '24 hours'
     ORDER BY job_id, created_at, id
+  ), recent AS (
+    SELECT c.*, first_seen >= $1::timestamptz - 7 * interval '24 hours' AS latest
+    FROM candidates c CROSS JOIN LATERAL (
+      SELECT min(created_at) AS first_seen FROM jobs WHERE job_id = c.job_id
+    ) history
+    WHERE first_seen >= $1::timestamptz - 14 * interval '24 hours' AND first_seen < $1::timestamptz
   ), departments AS (
     SELECT dept AS name, count(*) FILTER (WHERE latest) AS recent, count(*) FILTER (WHERE NOT latest) AS previous,
       count(*) FILTER (WHERE latest AND remote) AS remote,
