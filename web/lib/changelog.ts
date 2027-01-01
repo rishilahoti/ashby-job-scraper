@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "home-job-search",
+    date: "2027-01-02",
+    title: "Search jobs from the home page",
+    description:
+      "Enter a job title, skill or company on the home page to open the feed with your search applied. You can also jump straight to remote roles or review your applications.",
+  },
+  {
     id: "steadier-search",
     date: "2027-01-02",
     title: "Search stays quick when it's busy",
