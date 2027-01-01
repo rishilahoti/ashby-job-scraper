@@ -1,0 +1,23 @@
+.left, .right {
+  display: none;
+}
+
+/* Leave the 72rem feed untouched. Each margin needs space for a card,
+   a gap beside the jobs and clearance from the edge of the screen. */
+@media (min-width: 102rem) and (min-height: 32rem) {
+  .left, .right {
+    display: block;
+    position: fixed;
+    top: 5rem;
+    width: min(16rem, calc(50% - 39rem));
+    overflow-wrap: anywhere;
+  }
+
+  .left { right: calc(50% + 37.5rem); }
+  .right { left: calc(50% + 37.5rem); }
+}
+
+/* The lower right corner belongs to notifications when space is tight. */
+@media (max-height: 46rem) {
+  body:has([aria-label="Notifications"]) .right { display: none; }
+}

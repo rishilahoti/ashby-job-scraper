@@ -424,6 +424,8 @@ export default async function HomePage() {
             <span className="text-xs text-[#64748B]">
               Not affiliated with any of the job boards it reads · Job data from the public job boards of {providerList} ·{" "}
               <a href="/insights" className="text-[#CBD5E1] underline">Hiring insights</a> ·{" "}
+              <Link href="/contact" className="text-[#CBD5E1] underline">Contact</Link> ·{" "}
+              <Link href="/contact#sponsor" className="text-[#CBD5E1] underline">Advertise</Link> ·{" "}
               <a href="/privacy" className="text-[#64748B] underline">
                 Privacy
               </a>

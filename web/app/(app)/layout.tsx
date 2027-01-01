@@ -13,8 +13,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <StatusProvider>
           <Header />
           <main className="container-main py-6">{children}</main>
-          <footer className="container-main flex gap-4 pb-8 text-xs text-ink-secondary">
+          <footer className="container-main flex flex-wrap gap-4 pb-8 text-xs text-ink-secondary">
             <Link href="/insights" className="hover:text-ink transition-colors">Hiring insights</Link>
+            <Link href="/contact" className="hover:text-ink transition-colors">Contact</Link>
+            <Link href="/contact#sponsor" className="hover:text-ink transition-colors">Advertise</Link>
             <Link href="/privacy" className="hover:text-ink transition-colors">Privacy policy</Link>
           </footer>
           <NotificationStack />

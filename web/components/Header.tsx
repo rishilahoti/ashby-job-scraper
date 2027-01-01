@@ -20,6 +20,7 @@ const FOR_YOU_ICON = "M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.50
 const MOBILE_LINKS: { href: string; label: string; d: string; accent?: boolean }[] = [
   { href: "/open-source", label: "Open source", d: "M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5" },
   { href: "/changelog", label: "Changelog", d: "M9 4.5v15m6-15v15M4.5 9h15m-15 6h15" },
+  { href: "/contact", label: "Contact", d: "M3 5h18v14H3z M3 6l9 7 9-7" },
   { href: "/", label: "Feed", d: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" },
   { href: "/match", label: "Match resume", d: "M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" },
   { href: "/applied", label: "Applied", d: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" },
@@ -71,7 +72,7 @@ export default function Header() {
         </div>
 
         {/* Desktop nav */}
-        <nav className="hidden sm:flex items-center gap-1">
+        <nav className="hidden min-[72rem]:flex items-center gap-1">
           {/* Open source has its own button beside the logo on desktop. */}
           {MOBILE_LINKS.filter(({ href }) => href !== "/open-source").map(({ href, label, accent }) => (
             <Fragment key={href}>
@@ -86,7 +87,7 @@ export default function Header() {
         </nav>
 
         {/* Mobile menu toggle + floating dropdown */}
-        <div ref={menuRef} className="relative sm:hidden">
+        <div ref={menuRef} className="relative min-[72rem]:hidden">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}

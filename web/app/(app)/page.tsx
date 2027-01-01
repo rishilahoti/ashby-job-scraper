@@ -7,6 +7,7 @@ import { DEPARTMENT_GROUPS } from "../../../src/normalize/departments";
 import { PROVIDER_NAMES } from "@/lib/providers";
 import JobList from "@/components/JobList";
 import Filters from "@/components/Filters";
+import FeedSponsors from "@/components/FeedSponsors";
 import FeedResults from "@/components/FeedResults";
 
 // Data only changes on the daily scrape. Each regeneration of this ~500KB page
@@ -65,6 +66,7 @@ export default async function FeedPage() {
 
   return (
     <div>
+      <FeedSponsors />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}

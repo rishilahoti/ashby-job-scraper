@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CONTACT_EMAIL as CONTACT } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -6,7 +7,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const CONTACT = "rishilahoti99@gmail.com";
 const H2 = "font-display text-base font-semibold tracking-tight mt-8 mb-2";
 const P = "text-sm text-ink-secondary leading-relaxed mb-3";
 const A = "text-signal underline";
@@ -66,6 +66,9 @@ export default function PrivacyPage() {
       </p>
 
       <h2 className={H2}>Advertising</h2>
+      <p className={P}>
+        The job feed may show labeled sponsor cards beside the listings. Sponsorship does not affect job rankings.
+      </p>
       <p className={P}>
         Our hiring insights report may show ads from Google AdSense. Third-party vendors, including Google, use cookies to
         serve ads based on your prior visits to this and other websites. Google&apos;s advertising
