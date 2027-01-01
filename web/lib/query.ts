@@ -3,6 +3,7 @@ import { query, feedQuery, EMPTY_ON_DB_ERROR } from "./db";
 import rulesData from "../../src/config/rules.json";
 import { type SqlParam, pushParam, buildSearchSql, tsquerySql } from "./search-terms";
 import { employmentTypeSql } from "./employment-type";
+import { shareFor } from "./share-for";
 import { ANNUAL_MIDPOINT, REPORT_SQL, TECH_GROUPS, type HiringReport, type JobDetail } from "./insights";
 import type { JobWithScore, JobFilters, PaginatedResult } from "./types";
 
@@ -61,19 +62,18 @@ function withStaleFallback<T>(fn: () => Promise<T>, emptyFallback: T): () => Pro
   };
 }
 
-// Right after a deploy several visitors need the same list at once: one query for all of
-// them. Goes inside unstable_cache, which must still see every caller.
-function shareRunning<T>(load: () => Promise<T>): () => Promise<T> {
-  let running: Promise<T> | undefined;
-  return () => (running ??= load().finally(() => { running = undefined; }));
-}
-
 // --- Shared cache (unstable_cache = shared across all Vercel instances, unlike Map) ---
 
 // Every unstable_cache below uses this. An ISR page takes the shortest
 // revalidate of anything it reads, so this must stay >= the feed and home
 // pages' own revalidate — 300 here kept both re-rendering every 5 minutes.
 const CACHE_REVALIDATE = 3600;
+
+// For the lists getCachedJobsPage needs. Next skips an unstable_cache called inside another
+// one, so every new search read the whole jobs table again for its places (1.1 s, 5+ when
+// several ran at once: the failed searches of 2026-12-27 to 2027-01-01). Goes inside
+// unstable_cache, which must still see every caller; the two add up to at most 2 h old.
+const shareList = <T>(load: () => Promise<T>) => shareFor(CACHE_REVALIDATE * 1000, load);
 
 // How deep a list can be paged, in jobs. Postgres sorts every row before the offset,
 // on disk once that outgrows work_mem: a script that walked 8,500 pages on 2026-12-20
@@ -82,7 +82,7 @@ export const MAX_DEPTH = 10_000;
 
 // Returns plain Record, not Map — unstable_cache requires JSON-serializable return values.
 const getCanonicalCompanyNamesRecord = withStaleFallback(unstable_cache(
-  async (): Promise<Record<string, string>> => {
+  shareList(async (): Promise<Record<string, string>> => {
     const { rows } = await query<{ name: string }>("SELECT name FROM companies");
     const record: Record<string, string> = {};
     for (const r of rows) {
@@ -90,7 +90,7 @@ const getCanonicalCompanyNamesRecord = withStaleFallback(unstable_cache(
       if (n) record[n.toLowerCase()] = n;
     }
     return record;
-  },
+  }),
   ["canonical-company-names"],
   { revalidate: CACHE_REVALIDATE }
 ), {});
@@ -273,7 +273,7 @@ const cachedReport = unstable_cache(async (asOf: string): Promise<HiringReport> 
 
 // Keep today's snapshot even if heavy job traffic evicts it from Next's 50 MB cache.
 let today: HiringReport | undefined;
-export const getHiringReport = withStaleFallback(shareRunning(async () => {
+export const getHiringReport = withStaleFallback(shareFor(0, async () => {
   const asOf = new Date().toISOString().slice(0, 10);
   if (today?.asOf !== asOf) today = await cachedReport(asOf);
   return today;
@@ -386,7 +386,7 @@ export const getUserCount = withStaleFallback(unstable_cache(
 // Every place a live job is in ("Bengaluru (India)", "Karnataka (India)", "India"),
 // the ones with the most jobs first. What /api/jobs accepts as ?location=.
 export const getLocations = withStaleFallback(unstable_cache(
-  shareRunning(async (): Promise<string[]> => {
+  shareList(async (): Promise<string[]> => {
     // Grouped by the whole array first (42K of them for 850K jobs): 1.3 s instead of 5-6,
     // which every first search after a deploy waits for.
     const { rows } = await query<{ place: string }>(
@@ -403,7 +403,7 @@ export const getLocations = withStaleFallback(unstable_cache(
 
 // Every way the sources spell a job type; see employment-type.ts.
 const getEmploymentSpellings = withStaleFallback(unstable_cache(
-  shareRunning(async (): Promise<string[]> => {
+  shareList(async (): Promise<string[]> => {
     const { rows } = await query<{ type: string }>(
       "SELECT DISTINCT employment_type AS type FROM jobs WHERE is_active = TRUE AND employment_type IS NOT NULL"
     );
