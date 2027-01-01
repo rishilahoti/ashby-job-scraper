@@ -1,8 +1,18 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import localFont from "next/font/local";
+import Image from "next/image";
+import { GeistSans } from "geist/font/sans";
+import {
+  ArchiveIcon, ArrowRightIcon, ArrowTopRightIcon, GlobeIcon, MagnifyingGlassIcon,
+  PaperPlaneIcon, PersonIcon, PlusIcon, StackIcon, UpdateIcon,
+} from "@radix-ui/react-icons";
 import { getStats, getCompanies, getUserCount, getAshbyCompanies } from "@/lib/query";
-import { GitHubStarBadge } from "@/components/GitHubBadge";
+import { HomeActions, CompanyStrip, GuideMotion } from "./interactions";
+import mobileFlight from "./flight-mobile.webp";
+import flight from "./flight.webp";
+import observatory from "./observatory.webp";
+import plane from "./plane.webp";
+import boat from "./boat.webp";
 import { PROVIDER_NAMES } from "@/lib/providers";
 import styles from "./home.module.css";
 
@@ -13,17 +23,52 @@ export const revalidate = 3600;
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ashbyhq-scraper.vercel.app";
 
-// The latin subsets of the same two Google fonts, stored in ./fonts. next/font/google fails the build
-// whenever Google answers with /l/font?kit= file URLs (vercel/next.js#99114, still open), and retrying
-// doesn't help; local files keep builds independent of Google. Each is one variable file.
-const dmSans = localFont({ src: "./fonts/dm-sans-latin.woff2", weight: "400 700", display: "swap" });
-const spaceGrotesk = localFont({ src: "./fonts/space-grotesk-latin.woff2", weight: "400 700", display: "swap" });
+const container = "mx-auto max-w-7xl px-5 sm:px-9 lg:px-14";
+const heading = "text-[clamp(2rem,3.5vw,3.5rem)] leading-[1.1] tracking-[-0.055em] font-semibold";
+const logoCompanies = [
+  "OpenAI", "Figma", "Linear", "Vercel", "Notion", "Perplexity",
+  "Reddit", "Shopify", "Airtable", "Supabase", "Replit", "Docker",
+];
+
+const guide = [
+  {
+    title: "Search across job boards",
+    text: "We check company career pages daily, add new openings and remove closed roles. Search titles, skills and descriptions in one feed.",
+    image: observatory,
+    href: "/",
+  },
+  {
+    title: "Find remote work",
+    text: "Filter by department, location and company, or jump straight to remote roles.",
+    image: plane,
+    href: "/?remote=true",
+  },
+  {
+    title: "Track applications",
+    text: "Mark roles as applied or ignored. See where you’ve already applied.",
+    image: boat,
+    href: "/applied",
+  },
+];
+
+const wordmark = (
+  <span className="inline-flex items-center text-[21px] font-bold tracking-[-0.055em]">
+    <PaperPlaneIcon className="mr-2 size-6 -rotate-12" aria-hidden />
+    Ashby<span className={styles.accent}>Tracker</span>
+  </span>
+);
+
+const browse = (
+  <Link href="/" prefetch={false} className={styles.button}>
+    Browse Jobs <ArrowRightIcon className="size-[18px]" aria-hidden />
+  </Link>
+);
 
 export async function generateMetadata(): Promise<Metadata> {
   const [stats, companies] = await Promise.all([getStats(), getCompanies()]);
   const examples = activeFeaturedCompanies(companies).slice(0, 6).join(", ");
-  const title = "Ashby Jobs — Every Job from Ashby, Greenhouse, Lever & More";
-  const description = `Find ${stats.total.toLocaleString()} active jobs from ${stats.companies}+ tech startups across ${providerList}. ${examples} and more — all in one place. Updated daily.`;
+  const title = "Ashby Jobs | Every Job from Ashby, Greenhouse, Lever & More";
+  const description = `Find ${stats.total.toLocaleString()} active jobs from ${stats.companies}+ tech startups across ${providerList}. ${examples ? `Including ${examples}. ` : ""}Updated daily.`;
   return {
     title: { absolute: title },
     description,
@@ -31,7 +76,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title,
       description,
       url: `${siteUrl}/home`,
-      images: [{ url: `${siteUrl}/og.png`, width: 1200, height: 630, alt: "Ashby Jobs — every tech job from Ashby, Greenhouse, Lever & more in one search" }],
+      images: [{ url: `${siteUrl}/og.png`, width: 1200, height: 630, alt: "Ashby Jobs | every tech job from Ashby, Greenhouse, Lever & more in one search" }],
     },
     twitter: {
       card: "summary_large_image",
@@ -43,7 +88,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// Recognizable-brand shortlist for marketing copy — filtered against real
+// Recognizable-brand shortlist for marketing copy, filtered against real
 // active companies below so we never name-drop one with zero live postings.
 const FEATURED_COMPANIES = [
   "OpenAI", "Figma", "Anthropic", "Linear", "Cursor", "Vercel",
@@ -59,39 +104,41 @@ function activeFeaturedCompanies(activeCompanies: string[]): string[] {
 }
 
 function faqs(count: number, examples: string[]) {
-  const exampleList = examples.slice(0, 8).join(", ");
+  const exampleList = new Intl.ListFormat("en").format(examples.slice(0, 8));
   return [
     {
+      q: "How often is the job data updated?",
+      a: "We check company job boards daily. We add new listings, update descriptions and remove closed roles from the feed.",
+    },
+    {
+      q: "Which job boards does AshbyTracker cover?",
+      a: `We collect public job listings from ${providerList}. You can filter the feed by any of these sources.`,
+    },
+    {
+      q: "How do I find jobs across multiple boards?",
+      a: "Search by job title, skill or company. Use the source, department, location and remote filters together to narrow your results. You can browse without an account.",
+    },
+    {
       q: "What is AshbyHQ?",
-      a: `AshbyHQ (Ashby) is a modern applicant tracking system used by leading tech startups. Companies like ${exampleList} and ${count}+ others use Ashby to manage hiring and post public job listings via its job board API.`,
-    },
-    {
-      q: "What is Lever (lever.co)?",
-      a: "Lever is another widely used applicant tracking system that many tech companies use to post public job listings via lever.co job boards. This tracker aggregates jobs from Lever alongside AshbyHQ, Greenhouse, and every other supported ATS so you can search them all in one feed.",
-    },
-    {
-      q: "What is Greenhouse?",
-      a: "Greenhouse is a popular applicant tracking system used by companies like GitLab, Coinbase, Affirm, and Robinhood to publish public job boards via boards.greenhouse.io. This tracker indexes Greenhouse postings alongside AshbyHQ, Lever, and every other supported ATS.",
-    },
-    {
-      q: `Does this track jobs from ${providerList}?`,
-      a: `Yes. This tracker pulls public job postings from ${providerList} job boards and merges them into a single searchable feed, so you don't need to check each ATS separately.`,
+      a: "AshbyHQ, also called Ashby, is an applicant tracking system. Companies use it to publish open roles and manage applications.",
     },
     {
       q: "Which companies use Ashby for hiring?",
-      a: `${count}+ top tech companies post jobs on AshbyHQ including ${exampleList}, and many more.`,
+      a: count
+        ? `We track ${count.toLocaleString("en-US")} companies with open roles on Ashby${exampleList ? `, including ${exampleList}` : ""}.`
+        : "Select Ashby in the source filter to see companies with open roles on Ashby.",
     },
     {
-      q: `How do I find all jobs posted on ${providerList}?`,
-      a: `This tracker aggregates every public job from companies on ${providerList}, scraped daily from each platform's public posting API. Browse the full feed, filter by remote, department, company, or keyword.`,
+      q: "What is Greenhouse?",
+      a: "Greenhouse is a hiring platform companies use to publish job openings and review applications. Choose Greenhouse in the source filter to see its listings.",
     },
     {
-      q: "Is this an official AshbyHQ, Lever, Greenhouse, or other ATS product?",
-      a: `No. This is an independent open-source tracker that indexes publicly available job listings from each supported ATS's public API (${providerList}). It is not affiliated with or endorsed by any of them.`,
+      q: "What is Lever (lever.co)?",
+      a: "Lever is a recruiting platform that hosts public job boards on lever.co. You can search its listings alongside jobs from Ashby, Greenhouse and other sources.",
     },
     {
-      q: "How often is the job data updated?",
-      a: "Jobs are scraped daily via an automated cron job. New listings, closed roles, and description changes are all tracked automatically across every supported ATS platform.",
+      q: "Is AshbyTracker affiliated with any of these platforms?",
+      a: "No. AshbyTracker is an independent open-source project. The job boards we index do not sponsor or endorse it.",
     },
   ];
 }
@@ -102,7 +149,13 @@ export default async function HomePage() {
   ]);
 
   const activeFeatured = activeFeaturedCompanies(companies);
-  const marqueeCompanies = [...activeFeatured, ...activeFeatured];
+  const logos = logoCompanies.filter((name) => activeFeatured.includes(name));
+  const metrics = [
+    { Icon: ArchiveIcon, value: stats.total, label: "Active jobs" },
+    { Icon: StackIcon, value: stats.companies, label: "Companies" },
+    { Icon: GlobeIcon, value: PROVIDER_NAMES.length, label: "Job boards" },
+    { Icon: PersonIcon, value: userCount, label: "Job seekers" },
+  ].filter(({ value }) => value > 0);
   // The FAQ's count and examples are all Ashby claims ("... use Ashby").
   const faqList = faqs(ashbyCompanies.length, activeFeaturedCompanies(ashbyCompanies));
 
@@ -140,299 +193,125 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
       />
 
-      <div className={dmSans.className}>
-
-        {/* ── Nav ── */}
-        <nav className="bg-[#080E1A] border-b border-[#1E2D45]">
-          <div className="max-w-[1200px] mx-auto px-3! sm:px-6! h-14 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className={`${spaceGrotesk.className} font-bold text-[17px] text-[#F1F5F9] tracking-[-0.02em]`}>
-                Ashby<span className="text-[#6B5FE8]">Tracker</span>
-              </span>
+      <div className={`${GeistSans.className} ${styles.home}`}>
+        <div className={styles.sky}>
+          <picture>
+            <source media="(max-width: 767px)" srcSet={mobileFlight.src} />
+            <Image src={flight} alt="" loading="eager" fetchPriority="high" unoptimized className={styles.flight} />
+          </picture>
+          <header className={`${container} relative flex h-18 items-center justify-between gap-4`}>
+            <Link href="/home" aria-label="AshbyTracker home" className="flex">{wordmark}</Link>
+            <nav aria-label="Main" className="hidden gap-8 text-sm font-medium lg:flex">
+              <a href="#how-it-works">How it works</a>
+              <Link href="/insights">Hiring insights</Link>
+              <a href="#faq">FAQ</a>
+            </nav>
+            <div className="flex items-center gap-3 sm:gap-5">
+              <HomeActions />
+              {browse}
             </div>
-            <div className="flex items-center gap-2 sm:gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <GitHubStarBadge className="flex items-center gap-1.5 text-[#64748B] hover:text-[#F1F5F9] transition-colors shrink-0" />
-              <span className="hidden sm:inline-block whitespace-nowrap text-[13px] text-[#64748B]">
-                {stats.total.toLocaleString()} jobs · {stats.companies}+ companies
-              </span>
-              <Link
-                href="/"
-                className="bg-[#6B5FE8] text-white text-[12.5px] sm:text-[13px] font-semibold py-1.75! px-2.5! sm:px-4! rounded-md no-underline tracking-[-0.01em] whitespace-nowrap shrink-0"
-              >
-                Browse Jobs →
-              </Link>
-            </div>
-          </div>
-        </nav>
+          </header>
 
-        {/* ── Hero ── */}
-        <section className="bg-[#080E1A] px-6! pt-6! pb-6!">
-          <div className="max-w-215 mx-auto text-center">
-            <div className="inline-flex items-center gap-2 bg-[rgba(71,59,206,0.1)] border border-[rgba(71,59,206,0.25)] rounded-full py-1.25! px-3.5! mb-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#6B5FE8] inline-block" />
-              <span className="text-xs text-[#6B5FE8] font-medium tracking-[0.04em] uppercase">
-                Updated daily
-              </span>
-            </div>
-
-            <h1 className={`${spaceGrotesk.className} sm:text-6xl text-5xl font-bold text-[#F1F5F9] leading-[1.08] tracking-[-0.03em] mb-2`}>
-              Every job on{" "}
-              <span className="text-[#6B5FE8]">AshbyHQ</span>
-              <br />in one feed
+          <section className={`${container} ${styles.hero} relative`} aria-labelledby="headline">
+            <p className="flex items-center gap-2 text-sm font-medium text-[#ffddba]">
+              <UpdateIcon aria-hidden /> Updated daily
+            </p>
+            <h1 id="headline" className="mt-5 w-full max-w-5xl font-semibold leading-[1.03] tracking-[-0.062em]">
+              Tech jobs, straight <span className="block text-[#ffddba]">from the source.</span>
             </h1>
-
-            <p className="text-[clamp(16px,2.2vw,20px)] text-[#64748B] leading-[1.65] max-w-[580px] mx-auto mb-12">
-              We scrape the public job board APIs from {providerList} for {stats.companies}+ top tech startups — so you don&apos;t have to check each one manually.
+            <p className="mt-5 max-w-[29rem] text-base leading-relaxed text-[#ecedfa] lg:text-lg">
+              Search roles from Ashby, Greenhouse, Lever and more. Apply on the company’s own site.
             </p>
+            <form action="/" role="search" className={styles.search}>
+              <label htmlFor="job-search" className="sr-only">Job title, skill or company</label>
+              <MagnifyingGlassIcon aria-hidden className="size-6 shrink-0 text-[#555e79]" />
+              <input id="job-search" type="search" name="search" placeholder="Title or company"
+                className="min-w-0 flex-1 outline-none placeholder:text-[#555e79]" />
+              <button type="submit" className={styles.button}>
+                Search jobs <ArrowRightIcon aria-hidden className="hidden size-[18px] lg:block" />
+              </button>
+            </form>
+          </section>
+        </div>
 
-            {/* Live counter */}
-            <div className="inline-flex flex-col items-center bg-[#0D1526] border border-[#1E2D45] rounded-xl py-5! px-10! mb-10">
-              <span className={`${spaceGrotesk.className} text-[clamp(48px,8vw,80px)] font-bold text-[#F1F5F9] tracking-[-0.04em] leading-none`}>
-                {stats.total.toLocaleString()}
-                <span className={`${styles.cursor} inline-block w-0.5 h-[1em] bg-[#6B5FE8] ml-0.75 align-middle`} />
-              </span>
-              <span className="text-[13px] text-[#64748B] mt-2 tracking-[0.06em] uppercase">
-                active job listings
-              </span>
-            </div>
+        <main className="w-full max-w-full overflow-x-hidden">
+          {stats.total > 0 && (
+            <dl className={`${container} ${styles.metrics} grid grid-cols-2 gap-y-7 py-9 md:grid-cols-4 md:py-11`}>
+              {metrics.map(({ Icon, label, value }) => (
+                <div key={label} className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3 lg:gap-x-4">
+                  <dt className="contents">
+                    <Icon aria-hidden className="row-span-2 hidden size-6 sm:block lg:size-7" />
+                    <span className="col-start-2 row-start-2 text-sm text-[var(--muted)]">{label}</span>
+                  </dt>
+                  <dd className="col-start-2 row-start-1 text-2xl font-semibold tracking-[-0.05em] lg:text-[2rem] lg:leading-10">
+                    {value.toLocaleString("en-US")}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
 
-            <div className="flex gap-3 justify-center flex-wrap">
-              <Link
-                href="/"
-                className="bg-[#6B5FE8] text-white text-[15px] font-semibold py-3.5! px-8! rounded-lg no-underline tracking-[-0.01em] inline-flex items-center gap-1.5"
-              >
-                Browse all jobs →
-              </Link>
-              <a
-                href="#how-it-works"
-                className="bg-transparent text-[#64748B] border border-[#1E2D45] text-[15px] font-medium py-3.5! px-8! rounded-lg no-underline tracking-[-0.01em]"
-              >
-                How it works
-              </a>
-            </div>
-          </div>
-        </section>
+          {logos.length > 0 && <CompanyStrip logos={logos} />}
 
-        <div className="h-px bg-[linear-gradient(90deg,transparent,#6B5FE8,transparent)]" />
-
-        {/* ── Stats bar ── */}
-        <section className="bg-[#0D1526] border-b border-[#1E2D45] py-5! px-6!">
-          <div className="sm:max-w-300 mx-auto flex sm:gap-12 gap-2 justify-center">
-            {[
-              { n: stats.total.toLocaleString(), label: "Active jobs" },
-              { n: `${stats.companies}+`, label: "Companies tracked" },
-              { n: userCount.toLocaleString(), label: "Job seekers signed up" },
-              { n: "1D", label: "Refresh cycle" },
-            ].map(({ n, label }) => (
-              <div key={label} className="text-center">
-                <div className={`${spaceGrotesk.className} tabular-nums tracking-[-0.03em] text-[22px] font-bold text-[#F1F5F9]`}>{n}</div>
-                <div className="text-xs text-[#64748B] mt-0.5 tracking-[0.04em] uppercase">{label}</div>
+          <section id="how-it-works" className={`${container} py-20 md:py-32`}>
+            <GuideMotion>
+              <h2 className={heading}><span>How</span> <span>it</span> <span>works</span></h2>
+              <div className="mt-9 grid grid-flow-dense grid-cols-1 gap-5 md:grid-cols-3">
+                {guide.map(({ title, text, image, href }) => (
+                  <Link key={title} href={href} prefetch={false}
+                    className={`${styles.panel} md:first:col-span-2 md:first:row-span-2`}>
+                    <div className="overflow-hidden rounded-2xl">
+                      <Image alt="" src={image} unoptimized className="size-full object-cover" />
+                    </div>
+                    <h3 className="mt-5 flex items-center justify-between gap-3 text-xl font-semibold tracking-[-0.035em]">
+                      {title} <ArrowTopRightIcon aria-hidden className="size-5 shrink-0" />
+                    </h3>
+                    <p className="mt-2 max-w-[58ch] text-[15px] leading-relaxed text-[var(--muted)]">{text}</p>
+                  </Link>
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
+            </GuideMotion>
+          </section>
 
-        {/* ── Companies marquee ── */}
-        <section className="bg-[#F8FAFC] pt-16! pb-14! overflow-hidden">
-          <div className="text-center mb-8 px-6!">
-            <p className="sm:text-lg text-[13px] text-[#475569] tracking-[0.08em] uppercase font-medium">
-              Tracking jobs at {companies.length}+ companies
-            </p>
-          </div>
-          <div className="overflow-hidden">
-            <div className={`${styles.marqueeTrack} flex w-max`}>
-              {marqueeCompanies.map((name, i) => (
-                <span
-                  key={i}
-                  className={`${spaceGrotesk.className} text-sm sm:text-xl font-medium text-[#475569] whitespace-nowrap px-8! border-r border-[#E2E8F0] leading-10 cursor-default`}
-                >
-                  {name}
-                </span>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* ── How it works ── */}
-        <section id="how-it-works" className="bg-[#080E1A] px-6! py-20!">
-          <div className="max-w-[860px] mx-auto">
-            <div className="text-center mb-14">
-              <h2 className={`${spaceGrotesk.className} text-[clamp(28px,4vw,40px)] font-bold text-[#F1F5F9] tracking-[-0.025em] mb-4`}>
-                How it works
-              </h2>
-              <p className="text-[17px] text-[#64748B]">
-                Three steps. No manual checking.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-px bg-[#1E2D45] border border-[#1E2D45] rounded-xl overflow-hidden">
-              {[
-                {
-                  step: "01",
-                  title: "Companies post on Ashby, Greenhouse, Lever & more",
-                  desc: `${stats.companies}+ top tech startups use an ATS like AshbyHQ, Greenhouse, or Lever and publish public job boards.`,
-                },
-                {
-                  step: "02",
-                  title: "We scrape daily",
-                  desc: `An automated cron job reads the public job board of every company on all ${PROVIDER_NAMES.length} sources and stores the jobs in our database.`,
-                },
-                {
-                  step: "03",
-                  title: "You find jobs instantly",
-                  desc: "Browse, filter by remote, department, company, or search keywords. All jobs. One feed. No accounts needed.",
-                },
-              ].map(({ step, title, desc }) => (
-                <div key={step} className="bg-[#0D1526] py-9! px-7!">
-                  <div className={`${spaceGrotesk.className} text-sm font-bold text-[#6B5FE8] tracking-[0.12em] mb-4`}>
-                    {step}
-                  </div>
-                  <h3 className={`${spaceGrotesk.className} text-lg font-semibold text-[#F1F5F9] tracking-[-0.02em] mb-3`}>
-                    {title}
-                  </h3>
-                  <p className="text-sm text-[#64748B] leading-[1.7]">
-                    {desc}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* ── Features ── */}
-        <section className="bg-[#F8FAFC] px-6! py-20!">
-          <div className="max-w-[1100px] mx-auto">
-            <div className="text-center mb-14">
-              <h2 className={`${spaceGrotesk.className} text-[clamp(28px,4vw,40px)] font-bold text-[#0F172A] tracking-[-0.025em] mb-4`}>
-                Built for job seekers
-              </h2>
-              <p className="text-[17px] text-[#475569]">
-                Everything you need to track tech job postings in one place.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 min-[481px]:grid-cols-2 min-[769px]:grid-cols-3 gap-4">
-              {[
-                {
-                  d: "M21 21l-4.35-4.35M17 11A6 6 0 111 11a6 6 0 0116 0z",
-                  title: "Full-text search",
-                  desc: "Search titles, companies, locations and descriptions across every listing at once.",
-                },
-                {
-                  d: "M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064",
-                  title: "Remote filter",
-                  desc: `One click to show only remote-friendly roles across all ${stats.companies}+ companies.`,
-                },
-                {
-                  d: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4",
-                  title: `${stats.companies}+ companies`,
-                  desc: `${activeFeatured.slice(0, 6).join(", ")} — all in one feed.`,
-                },
-                {
-                  d: "M13 10V3L4 14h7v7l9-11h-7z",
-                  title: "Auto-updated",
-                  desc: "Scraped daily. New jobs appear fast. Closed roles are removed automatically.",
-                },
-                {
-                  d: "M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z",
-                  title: "Department & location filters",
-                  desc: "Narrow to Engineering, Data & AI, Product, Design, Sales and more, in the places you want.",
-                },
-                {
-                  d: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z",
-                  title: "Track applications",
-                  desc: "Mark jobs as applied or ignored. Never lose track of where you've applied.",
-                },
-              ].map(({ d, title, desc }) => (
-                <div
-                  key={title}
-                  className="bg-white border border-[#E2E8F0] rounded-[10px] py-7! px-6!"
-                >
-                  <div className="text-[#6B5FE8] mb-4 w-12 h-12 bg-[rgba(71,59,206,0.08)] rounded-[10px] flex items-center justify-center">
-                    <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
-                    </svg>
-                  </div>
-                  <h3 className={`${spaceGrotesk.className} text-base font-semibold text-[#0F172A] tracking-[-0.015em] mb-2`}>
-                    {title}
-                  </h3>
-                  <p className="text-sm text-[#475569] leading-[1.65]">
-                    {desc}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* ── FAQ / AEO ── */}
-        <section className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-6! py-20!">
-          <div className="max-w-[720px] mx-auto">
-            <div className="text-center mb-12">
-              <h2 className={`${spaceGrotesk.className} text-[clamp(26px,4vw,36px)] font-bold text-[#0F172A] tracking-[-0.025em] mb-3`}>
-                Frequently asked questions
-              </h2>
-            </div>
-
-            <div className="flex flex-col rounded-[10px] border border-[#E2E8F0] overflow-hidden">
-              {faqList.map((faq, i) => (
-                <details
-                  key={i}
-                  className={`group bg-white ${i < faqList.length - 1 ? "border-b border-[#E2E8F0]" : ""}`}
-                >
-                  <summary className="flex items-center justify-between py-5! px-6! cursor-pointer select-none gap-4 list-none [&::-webkit-details-marker]:hidden">
-                    <span className={`${spaceGrotesk.className} text-[15px] font-semibold text-[#0F172A] tracking-[-0.01em]`}>
-                      {faq.q}
-                    </span>
-                    <svg className="w-4 h-4 shrink-0 text-[#475569] transition-transform duration-200 group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
+          <section id="faq" className={`${container} grid gap-8 border-t border-[var(--line)] py-16 md:grid-cols-[2fr_3fr] md:py-24`}>
+            <h2 className={`${heading} max-w-sm`}>Frequently asked questions</h2>
+            <div>
+              {faqList.map(({ q, a }) => (
+                <details key={q} className="group border-b border-[var(--line)]">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-5 py-5 font-medium tracking-tight md:text-lg [&::-webkit-details-marker]:hidden">
+                    {q} <PlusIcon className="size-5 shrink-0 group-open:rotate-45" aria-hidden />
                   </summary>
-                  <p className="text-sm text-[#475569] leading-[1.75] px-6! pb-5! m-0">
-                    {faq.a}
-                  </p>
+                  <p className="max-w-[65ch] pb-6 leading-relaxed text-[var(--muted)]">{a}</p>
                 </details>
               ))}
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* ── Final CTA ── */}
-        <section className="bg-[#080E1A] border-t border-[#1E2D45] px-6! py-20!">
-          <div className="max-w-[640px] mx-auto text-center">
-            <h2 className={`${spaceGrotesk.className} text-[clamp(28px,5vw,48px)] font-bold text-[#F1F5F9] tracking-[-0.03em] mb-4`}>
-              Start browsing now
-            </h2>
-            <p className="text-[17px] text-[#64748B] mb-9 leading-[1.65]">
-              {stats.total.toLocaleString()} jobs from {stats.companies}+ companies. No sign-up. No noise.
+          <section className={`${container} flex flex-wrap items-center justify-between gap-6 border-t border-[var(--line)] py-16 md:py-24`}>
+            <div>
+              <h2 className={heading}>Find your next role</h2>
+              <p className="mt-3 text-[var(--muted)]">Browse the full feed without signing up.</p>
+            </div>
+            {browse}
+          </section>
+        </main>
+
+        <footer className="border-t border-[var(--line)]">
+          <div className={`${container} py-10`}>
+            <div className="flex flex-wrap items-center justify-between gap-6">
+              {wordmark}
+              <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium">
+                <Link href="/insights">Hiring insights</Link>
+                <Link href="/contact">Contact</Link>
+                <Link href="/contact#sponsor">Advertise</Link>
+                <Link href="/privacy">Privacy</Link>
+              </nav>
+            </div>
+            <p className="mt-6 max-w-3xl text-xs leading-relaxed text-[var(--muted)]">
+              Not affiliated with any of the job boards it reads · Job data from the public job boards of {providerList}
             </p>
-            <Link
-              href="/"
-              className={`${spaceGrotesk.className} inline-flex items-center gap-2 bg-[#6B5FE8] text-white text-base font-semibold py-4! px-10! rounded-lg no-underline tracking-[-0.01em]`}
-            >
-              Browse {stats.total.toLocaleString()} jobs →
-            </Link>
-          </div>
-        </section>
-
-        {/* ── Footer ── */}
-        <footer className="bg-[#080E1A] border-t border-[#1E2D45] py-6! px-6!">
-          <div className="max-w-[1200px] mx-auto flex justify-between items-center flex-wrap gap-3">
-            <span className={`${spaceGrotesk.className} font-bold text-sm text-[#F1F5F9]`}>
-              Ashby<span className="text-[#6B5FE8]">Tracker</span>
-            </span>
-            <span className="text-xs text-[#64748B]">
-              Not affiliated with any of the job boards it reads · Job data from the public job boards of {providerList} ·{" "}
-              <a href="/insights" className="text-[#CBD5E1] underline">Hiring insights</a> ·{" "}
-              <Link href="/contact" className="text-[#CBD5E1] underline">Contact</Link> ·{" "}
-              <Link href="/contact#sponsor" className="text-[#CBD5E1] underline">Advertise</Link> ·{" "}
-              <a href="/privacy" className="text-[#64748B] underline">
-                Privacy
-              </a>
-            </span>
           </div>
         </footer>
-
       </div>
     </>
   );
