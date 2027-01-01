@@ -53,6 +53,9 @@ jobs:
                       # Wellfound boards take much longer to scrape overnight.
                       limit=1000
                       if [[ $s == wellfound ]]; then limit=300; fi
+                      # Workable answers about 440 checks, then blocks: the rest ran at 8 a minute
+                      # into the job's time limit (2026-12-29).
+                      if [[ $s == workable ]]; then limit=400; fi
                       if node index.js discover --source "$s" --verify-limit "$limit"; then worked=$((worked + 1)); else echo "::warning::discover --source $s failed"; fi
                   done
                   if (( worked == 0 )); then echo "::error::every source failed"; exit 1; fi

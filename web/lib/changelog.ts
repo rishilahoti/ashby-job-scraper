@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "steadier-search",
+    date: "2027-01-02",
+    title: "Search stays quick when it's busy",
+    description:
+      "New searches no longer reload the full list of places each time, so they come back sooner and fail less often when many people search at once.",
+  },
+  {
     id: "hiring-insights",
     date: "2026-12-24",
     title: "Compare roles with hiring insights",
