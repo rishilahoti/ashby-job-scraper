@@ -267,7 +267,7 @@ export async function getJobs(
 export async function getJobById(jobId: string): Promise<JobDetail | null> {
   const { rows } = await query<JobDetail>(
     `SELECT ${LIST_COLUMNS}, department_group AS "departmentGroup", min_years AS "minYears",
-       ${ANNUAL_MIDPOINT} AS "annualMidpoint"
+       ${ANNUAL_MIDPOINT} AS "annualMidpoint", location_raw AS "locationRaw", places
      FROM jobs WHERE job_id = $1 ORDER BY is_active DESC, updated_at DESC LIMIT 1`,
     [jobId]
   );

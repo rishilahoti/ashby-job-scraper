@@ -7,7 +7,7 @@ import ScoreBadge from "@/components/ScoreBadge";
 import StatusButton from "@/components/StatusButton";
 import SourceTag from "@/components/SourceTag";
 import { hasContent } from "@/lib/content";
-import { employmentTypes } from "@/lib/employment-type";
+import { jobPosting } from "@/lib/job-posting";
 import JobInsights from "@/components/JobInsights";
 
 // Scraper runs daily, so a day-old render is at most one scrape behind — and
@@ -70,13 +70,6 @@ export async function generateMetadata({
   };
 }
 
-// JobPosting schema requires validThrough; ATS sources don't expose a real
-// expiry, so we estimate one 45 days out from the best date we have.
-function estimateValidThrough(publishedAt: string): string {
-  const anchorMs = publishedAt ? new Date(publishedAt).getTime() : Date.now();
-  return new Date(anchorMs + 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
 export default async function JobDetailPage({
   params,
 }: {
@@ -87,58 +80,18 @@ export default async function JobDetailPage({
 
   if (!job) notFound();
 
-  const schemaTypes = { FullTime: "FULL_TIME", PartTime: "PART_TIME", Contract: "CONTRACTOR", Intern: "INTERN", Temporary: "TEMPORARY" };
-  const jobTypes = employmentTypes(job.employmentType).map((type) => schemaTypes[type]);
-
-  const jobSchema: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "JobPosting",
-    title: job.title,
-    description: job.description || `${job.title} at ${job.company}`,
-    identifier: { "@type": "PropertyValue", name: job.company, value: job.jobId },
-    hiringOrganization: { "@type": "Organization", name: job.company },
-    datePosted: job.publishedAt ? new Date(job.publishedAt).toISOString().slice(0, 10) : undefined,
-    validThrough: estimateValidThrough(job.publishedAt),
-    directApply: true,
-    url: `${siteUrl}/jobs/${job.jobId}`,
-    ...(jobTypes.length > 0 && { employmentType: jobTypes }),
-    ...(job.remote
-      ? {
-        jobLocationType: "TELECOMMUTE",
-        applicantLocationRequirements: { "@type": "Country", name: "Anywhere" },
-      }
-      : job.location && {
-        jobLocation: {
-          "@type": "Place",
-          address: { "@type": "PostalAddress", addressLocality: job.location },
-        },
-      }),
-    // Only emit baseSalary when we have structured currency+value (Ashby/Lever
-    // expose this; Greenhouse's public board API doesn't). A MonetaryAmount
-    // missing those subfields is what GSC was flagging, so we still omit it
-    // for jobs where all we have is the free-text compensationSummary.
-    ...(job.compensationCurrency && (job.compensationMin != null || job.compensationMax != null) && {
-      baseSalary: {
-        "@type": "MonetaryAmount",
-        currency: job.compensationCurrency,
-        value: {
-          "@type": "QuantitativeValue",
-          ...(job.compensationMin != null && { minValue: job.compensationMin }),
-          ...(job.compensationMax != null && { maxValue: job.compensationMax }),
-          unitText: job.compensationInterval || "YEAR",
-        },
-      },
-    }),
-  };
+  const posting = jobPosting(job, siteUrl);
 
   return (
     <div className="max-w-3xl mx-auto">
-      <script
-        type="application/ld+json"
-        // job.title/description/company come from externally-scraped, employer-controlled
-        // job boards — escape "<" so a "</script>" in that data can't break out of this tag.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jobSchema).replace(/</g, "\\u003c") }}
-      />
+      {posting && (
+        <script
+          type="application/ld+json"
+          // job.title/description/company come from externally-scraped, employer-controlled
+          // job boards — escape "<" so a "</script>" in that data can't break out of this tag.
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(posting).replace(/</g, "\\u003c") }}
+        />
+      )}
       {/* Breadcrumb */}
       <Link
         href="/"

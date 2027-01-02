@@ -25,9 +25,12 @@ const nextConfig: NextConfig = {
   experimental: { isrFlushToDisk: false },
   turbopack: { root: repoRoot },
   // The site moved to jobs.whatrunsindia.com. Once this ships, the old Vercel address sends
-  // every page there with a permanent redirect (308, path and query kept). robots.txt and
-  // sitemap.xml stay on the old host on purpose: crawlers need them to find the old URLs and
-  // watch them move. The host condition means the rule never fires on the new site.
+  // every page there with a permanent redirect (308, path and query kept). Only robots.txt
+  // stays on the old host, so crawlers may visit the old URLs and see them move. Its sitemap
+  // moved too (2027-01-02): it kept naming the old /home and / as main pages, and Google
+  // kept choosing them over the new ones. Vercel no longer builds from git, so a change here
+  // needs the same rule in the project's routing. The host condition means the rule never
+  // fires on the new site.
   async redirects() {
     return [
       // The generated icon and share-image routes became static files; old links and cached
@@ -36,7 +39,7 @@ const nextConfig: NextConfig = {
       { source: "/apple-icon", destination: "/apple-icon.png", permanent: true },
       { source: "/opengraph-image", destination: "/og.png", permanent: true },
       {
-        source: "/:path((?!robots\\.txt$|sitemap\\.xml$).*)",
+        source: "/:path((?!robots\\.txt$).*)",
         has: [{ type: "host" as const, value: "ashbyhq-scraper\\.vercel\\.app" }],
         destination: "https://jobs.whatrunsindia.com/:path",
         permanent: true,
