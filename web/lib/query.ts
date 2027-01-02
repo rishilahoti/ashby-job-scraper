@@ -204,9 +204,10 @@ const getCachedJobsPage = unstable_cache(
             ? `${ranked} SELECT array_agg(id ORDER BY place) AS ids, MAX(total) AS total FROM ranked`
             : `${ranked}
                SELECT array_agg(id ORDER BY place > ${REPEATS_DEPTH}, copy > 1, place) AS ids, MAX(total) AS total
-               FROM ranked LEFT JOIN (
-                 SELECT id, ROW_NUMBER() OVER (PARTITION BY company, title ORDER BY place) AS copy
-                 FROM ranked JOIN jobs USING (id) WHERE place <= ${REPEATS_DEPTH}) copies USING (id)`,
+               FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY job ORDER BY place) AS copy
+                     FROM (SELECT *, CASE WHEN place <= ${REPEATS_DEPTH} THEN
+                             (SELECT concat_ws(' | ', company, title) FROM jobs WHERE jobs.id = ranked.id) END AS job
+                           FROM ranked) named) copies`,
           dataParams
         );
         return { ids: rows[0].ids ?? [], total: rows[0].total ?? 0 };

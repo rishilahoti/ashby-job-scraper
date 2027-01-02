@@ -119,21 +119,22 @@ function typedPlaceSql(params: SqlParam[], text: string, places: string[]): stri
 export function searchOrderSql(params: SqlParam[], search: string, places: string[]): string[] {
   const typed = hasSearchSyntax(search) ? null : splitPlaces(search, places);
   const words = typed ? typed.rest : search;
+  const q = words && tsquerySql(params, words);
   const keys: string[] = [];
   if (words) {
     // How much of the text the title and company name hold. On title_tsv, not search_tsv,
     // which took 7 s to read for "AI". The words are OR'd: AND'd, a title with some of them
     // ranks the same 1e-20 as one with none. strip(): a title that says a word twice
     // ("Engineer II or Engineer III") is no better a match.
-    keys.push(`ts_rank(strip(title_tsv), regexp_replace(${tsquerySql(params, words)}::text, ' (&|<[-0-9]+>) ', ' | ', 'g')::tsquery) DESC`);
+    keys.push(`ts_rank(strip(title_tsv), regexp_replace(${q}::text, ' (&|<[-0-9]+>) ', ' | ', 'g')::tsquery) DESC`);
   }
   // The place is not a title word: "India" in a title beat better jobs that are in India.
   if (typed?.places.length) keys.push(`COALESCE(places && ${pushParam(params, typed.places)}::text[], FALSE) DESC`);
   if (typed?.remote) keys.push("remote DESC");
   if (words) {
     // Then titles that say it as typed: to the rank, "designer" is any "design" and the "AI"
-    // of a company name counts.
-    keys.push(`(${titleWordBoundarySql(params, words.match(/"([^"]+)"/)?.[1] ?? words)}) DESC`);
+    // of a company name counts. Only titles with the words at all are worth the slower look.
+    keys.push(`(title_tsv @@ ${q} AND ${titleWordBoundarySql(params, words.match(/"([^"]+)"/)?.[1] ?? words)}) DESC`);
   }
   keys.push("(published_at < date_trunc('day', NOW()) - INTERVAL '1 year')");
   return keys;
