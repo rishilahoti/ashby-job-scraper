@@ -37,6 +37,8 @@ const UNSEEN_DAYS_CAPPED = 14;
 const RUN_LOCK = 20260420;
 const DIGEST_LOCK = 20260421;
 
+let scraping = false;
+
 // Runs fn over items with `limit` of them in flight at once. Unlike fixed
 // batches, one slow board doesn't hold up the next 15. A rejected item is
 // logged and skipped, so the pool only returns (and runPipeline only releases
@@ -138,6 +140,8 @@ async function sendDailyDigest() {
 const WORKDAY_DETAILS_PER_MINUTE = 10;
 
 async function backfillWorkdayDetails() {
+  // A late scrape (until 06:45 UTC on 2027-01-02) needs the same allowance.
+  if (scraping) return;
   const jobs = await store.getWorkdayJobsWithoutDescription(WORKDAY_DETAILS_PER_MINUTE);
   let throttled = 0;
   for (const job of jobs) {
@@ -216,6 +220,7 @@ async function runPipeline() {
 
 // One run's work, under the run lock.
 async function scrapeAll(pool, startTime) {
+  scraping = true;
   try {
     // Best effort, like the digest: a failed pass must not cost the scrape.
     // The rules version is saved only after a full pass, so the next run retries.
@@ -281,6 +286,7 @@ async function scrapeAll(pool, startTime) {
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
     logger.info(`Pipeline completed in ${elapsed}s — ${allChanges.length} total changes`);
   } finally {
+    scraping = false;
     // Here so that nothing failing above (the cleanup, say) costs the digest.
     await sendDailyDigest();
   }

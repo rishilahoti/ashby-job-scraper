@@ -11,6 +11,18 @@ const config = require('../src/config');
 // there, this file once wiped the scores and tags of ~20K live jobs.
 const dbTest = /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(config.db.url) ? test : test.skip;
 
+// The jobs of a company that the site's search finds for a text, in its order.
+async function search(db, company, text) {
+  const { buildSearchSql, searchOrderSql } = await import('../web/lib/search-terms.ts');
+  const params = [company];
+  const { rows } = await db.query(
+    `SELECT job_id FROM jobs WHERE company = $1 AND is_active AND ${buildSearchSql(params, text)}
+     ORDER BY ${searchOrderSql(params, text, []).join(', ')}, job_id`,
+    params
+  );
+  return rows.map((r) => r.job_id);
+}
+
 dbTest('getPool().query executes a simple query against the configured database', async () => {
   const pool = getPool();
   const { rows } = await pool.query('SELECT 1 AS one');
@@ -37,17 +49,10 @@ dbTest('search_tsv: words match in any order, title hits rank first, unrelated u
   // Mirrors upsertJob: every column rewritten, searchable text unchanged.
   await pool.query(`UPDATE jobs SET scraped_at = NOW(), updated_at = NOW() WHERE company = 'SearchTestCo' AND job_id = 'fts-1'`);
 
-  // Same shape as web/lib/query.ts: match via job_search_ids, rank by title_tsv
-  // against the OR'd terms (the AND form scored this partial title hit 1e-20,
-  // the same as no title hit, so the order below was a coin flip).
-  const q = `websearch_to_tsquery('english', split_compound_words($1))`;
-  const { rows } = await pool.query(
-    `SELECT job_id FROM jobs
-     WHERE company = 'SearchTestCo' AND id IN (SELECT job_search_ids(${q}))
-     ORDER BY ts_rank(title_tsv, replace(${q}::text, ' & ', ' | ')::tsquery) DESC`,
-    ['remote python']
-  );
-  assert.deepEqual(rows.map((r) => r.job_id), ['fts-2', 'fts-1']);
+  // Ranked against the OR'd terms: the AND form scored this partial title hit
+  // 1e-20, the same as no title hit.
+  assert.deepEqual(await search(pool, 'SearchTestCo', 'role python'), ['fts-2']);
+  assert.deepEqual(await search(pool, 'SearchTestCo', 'python work OR developer'), ['fts-2', 'fts-1']);
 
   const inTitle = async () =>
     (await pool.query(
@@ -68,14 +73,7 @@ dbTest('search_tsv splits dotted compound words so a bare search still matches "
      VALUES ('cw-1', 'CompoundTestCo', 'Node.js Engineer', '', NOW(), 'h')`
   );
 
-  // Same query shape as web/lib/search-terms.ts tsquerySql: split on both sides.
-  const matches = async (term) =>
-    (await pool.query(
-      `SELECT job_id FROM jobs
-       WHERE company = 'CompoundTestCo'
-         AND id IN (SELECT job_search_ids(websearch_to_tsquery('english', split_compound_words($1))))`,
-      [term]
-    )).rows.map((r) => r.job_id);
+  const matches = (term) => search(pool, 'CompoundTestCo', term);
 
   assert.deepEqual(await matches('node'), ['cw-1'], 'bare "node" must match a "Node.js" title');
   assert.deepEqual(await matches('js'), ['cw-1'], 'the split must also leave a separate "js" lexeme');
@@ -95,10 +93,7 @@ dbTest('search distinguishes technical terms and internships, including on reope
         ('TermsCo', 'sharp', 'Full-stack C# Developer', 'Front-end and backend, C#/.NET', now(), 'h'),
         ('TermsCo', 'other', 'Internal Audit', 'International, net revenue and C', now(), 'h')
     `);
-    const matches = async (term) => (await client.query(`
-      SELECT job_id FROM jobs WHERE company = 'TermsCo'
-      AND id IN (SELECT job_search_ids(websearch_to_tsquery('english', split_compound_words($1))))
-      ORDER BY job_id`, [term])).rows.map((r) => r.job_id);
+    const matches = async (term) => (await search(client, 'TermsCo', term)).sort();
     for (const term of ['C++', 'c++', 'nodejs', 'AI', 'ML', 'AI/ML', 'intern', 'internships', '"ML intern"']) {
       assert.deepEqual(await matches(term), ['cpp'], term);
     }
@@ -107,6 +102,10 @@ dbTest('search distinguishes technical terms and internships, including on reope
     }
     assert.deepEqual(await matches('.NET'), ['cpp', 'sharp']);
     assert.deepEqual(await matches('.NET -C#'), ['cpp']);
+    // A phrase needs its words side by side; the index only knows that both are there.
+    assert.deepEqual(await matches('"developer stack"'), []);
+    assert.deepEqual(await matches('"net revenue"'), ['other']);
+    assert.deepEqual(await matches('internal -"revenue net"'), ['other']);
     await client.query("UPDATE jobs SET is_active = false WHERE company = 'TermsCo'");
     assert.deepEqual(await matches('.NET'), []);
     await client.query("UPDATE jobs SET search_tsv = ''::tsvector, title_tsv = ''::tsvector WHERE company = 'TermsCo'");
@@ -181,7 +180,7 @@ dbTest('initDb survives a schema statement that runs longer than the pool timeou
   }
 });
 
-dbTest('job_search_ids reaches rows only through the search index', async () => {
+dbTest('a search reaches rows only through the search index', async () => {
   // Evaluating search_tsv @@ on a row reads its ~2.6KB tsvector from TOAST;
   // the planner doesn't cost that, and in production chose seq/index-walk
   // plans doing it for all ~75k rows (7-15s searches).
@@ -190,7 +189,7 @@ dbTest('job_search_ids reaches rows only through the search index', async () => 
     (await client.query(
       `SELECT
          (SELECT coalesce(sum(seq_scan), 0) FROM pg_stat_xact_user_tables WHERE relname = 'jobs')::int AS seq,
-         pg_stat_get_xact_numscans('idx_jobs_active_search'::regclass)::int AS gin`
+         pg_stat_get_xact_numscans('idx_jobs_active_search_places'::regclass)::int AS gin`
     )).rows[0];
   const q = `websearch_to_tsquery('english', 'engineer')`;
   try {
@@ -204,14 +203,17 @@ dbTest('job_search_ids reaches rows only through the search index', async () => 
     await client.query('RESET enable_indexscan');
     await client.query('RESET enable_bitmapscan');
 
-    const settings = "SELECT current_setting('cpu_tuple_cost') AS cost, current_setting('plan_cache_mode') AS mode";
-    const original = await client.query(settings);
-    before = await stats();
-    await client.query(`SELECT count(*) FROM job_search_ids(${q})`);
-    const after = await stats();
-    assert.equal(after.seq, before.seq, 'job_search_ids must not seq-scan jobs');
-    assert.ok(after.gin > before.gin, 'job_search_ids must use idx_jobs_active_search');
-    assert.deepEqual((await client.query(settings)).rows, original.rows, 'search settings must stay local to the function');
+    const { buildSearchSql, SEARCH_SETTINGS } = await import('../web/lib/search-terms.ts');
+    for (const [, name, value] of SEARCH_SETTINGS.matchAll(/-c (\w+)=(\S+)/g)) await client.query(`SET LOCAL ${name} = ${value}`);
+    for (const text of ['engineer', '"data engineer"', 'engineer india']) {
+      const params = [];
+      const where = buildSearchSql(params, text, ['India']);
+      before = await stats();
+      await client.query(`SELECT count(*) FROM jobs WHERE is_active AND ${where}`, params);
+      const after = await stats();
+      assert.equal(after.seq, before.seq, `"${text}" must not seq-scan jobs`);
+      assert.ok(after.gin > before.gin, `"${text}" must use the search index`);
+    }
   } finally {
     await client.query('ROLLBACK');
     client.release();

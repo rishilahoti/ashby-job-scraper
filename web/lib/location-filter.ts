@@ -29,7 +29,12 @@ export function resolveLocations(raw: string, places: string[]): { locations: st
 
 // Only the busiest places: further down are towns named like ordinary words (Mobile, Reading).
 const TYPED_PLACES = 300;
-const SHORT_NAMES = [["usa", "united states"], ["uk", "united kingdom"], ["uae", "united arab emirates"]];
+const SHORT_NAMES = [
+  ["usa", "united states"], ["uk", "united kingdom"], ["uae", "united arab emirates"],
+  // Old names and common misspellings: "software engineer banglore" found nothing.
+  ["new delhi", "delhi"], ["banglore", "bengaluru"], ["bangalor", "bengaluru"], ["hyderbad", "hyderabad"],
+  ["gurgoan", "gurugram"], ["bombay", "mumbai"], ["madras", "chennai"], ["calcutta", "kolkata"],
+];
 const FILLER = new Set(["job", "jobs", "in", "at", "near"]);
 
 // A place typed in the search box: "react bangalore" is "react" in Bengaluru (India). The

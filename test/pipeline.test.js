@@ -23,6 +23,8 @@ let fetches = [];
 let digests = 0;
 let lastDigest = null;
 let unseenArgs = null;
+let detailBatches = 0;
+let duringScrape = async () => {};
 const held = new Set(); // advisory locks another session holds
 
 const client = {
@@ -62,12 +64,13 @@ stub('../src/store', {
   updateLastScraped: async () => {},
   getAllCompaniesLastScraped: async () => ({}),
   rescoreJobsIfRulesChanged: async () => {},
-  deactivateUnseenJobs: async (...args) => { unseenArgs = args; },
+  deactivateUnseenJobs: async (...args) => { unseenArgs = args; await duringScrape(); },
+  getWorkdayJobsWithoutDescription: async () => { detailBatches++; return []; },
   getTopActiveJobs: async () => [],
   cleanupOldInactiveJobs: async () => {},
 });
 
-const { runPipeline, sendDailyDigest } = require('../src/scheduler/pipeline');
+const { runPipeline, sendDailyDigest, backfillWorkdayDetails } = require('../src/scheduler/pipeline');
 
 test('a rate-limited board is tried once more after the rest; other failures are not', async () => {
   await runPipeline();
@@ -85,4 +88,12 @@ test('the digest goes out at its deadline while a scrape still runs, and only on
   await sendDailyDigest();
   assert.equal(digests, 1);
   held.clear();
+});
+
+test('the daytime Workday details wait for a scrape that is still running', async () => {
+  duringScrape = backfillWorkdayDetails;
+  await runPipeline();
+  assert.equal(detailBatches, 0);
+  await backfillWorkdayDetails();
+  assert.equal(detailBatches, 1);
 });

@@ -352,26 +352,13 @@ async function migrateSchema(p) {
       RETURNING value`, [cursor]);
     cursor = rows[0].value;
   }
-  // Phrase searches recheck positions in the heap. Keep closed jobs out of
-  // that work, and keep fastupdate off to avoid pending-list flush stalls.
-  const invalid = await p.query("SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('idx_jobs_active_search') AND NOT indisvalid");
-  if (invalid.rowCount) await p.query('DROP INDEX CONCURRENTLY idx_jobs_active_search');
-  await p.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_active_search ON jobs USING GIN (search_tsv) WITH (fastupdate = off) WHERE is_active`);
-  // A generic plan underestimates phrase rechecks (4K vs 167K documents for
-  // "product manager"). Cost the out-of-line reads here only, so PostgreSQL
-  // can share large bitmap scans across workers. RETURN QUERY permits that
-  // parallel plan where a SQL set-returning function ran serially.
-  await p.query(`
-    CREATE OR REPLACE FUNCTION job_search_ids(q tsquery) RETURNS SETOF int
-    LANGUAGE plpgsql STABLE
-    SET enable_seqscan = off
-    SET plan_cache_mode = force_custom_plan
-    SET cpu_tuple_cost = 0.5
-    AS $$
-    BEGIN
-      RETURN QUERY SELECT id FROM jobs WHERE is_active AND search_tsv @@ q;
-    END $$
-  `);
+  // Text and places in one index: a search in one city reads only the jobs that match
+  // both (web/lib/search-terms.ts). Open jobs only, and fastupdate off to avoid
+  // pending-list flush stalls.
+  const invalid = await p.query("SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('idx_jobs_active_search_places') AND NOT indisvalid");
+  if (invalid.rowCount) await p.query('DROP INDEX CONCURRENTLY idx_jobs_active_search_places');
+  await p.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_active_search_places ON jobs USING GIN (search_tsv, places) WITH (fastupdate = off) WHERE is_active`);
+  await p.query('DROP INDEX CONCURRENTLY IF EXISTS idx_jobs_active_search');
   await p.query('DROP INDEX CONCURRENTLY IF EXISTS idx_jobs_search');
 }
 
