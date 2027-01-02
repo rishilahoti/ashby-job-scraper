@@ -39,6 +39,9 @@ Crontab on this server (`crontab -l`), besides the backup line in `deploy/db/bac
 # container uses, built over a week ago; a pruned rollback tag is pulled again by deploy.sh's compose up.
 # Docker here is shared with the other project, whose unused images and cache this prunes too.
 0 4 * * * docker volume prune -f >/dev/null; docker image prune -af --filter until=168h >/dev/null; docker builder prune -af --filter until=168h >/dev/null
+# After a restart nothing is in memory, and a "quoted phrase" search reads job text (6 GB, kept outside the table's
+# rows) from disk: they failed at the 15 s limit (2027-01-02). Reads it all once. Needs CREATE EXTENSION pg_prewarm.
+@reboot until docker exec ashby-web-db-1 pg_isready -q -U app -d jobs; do sleep 5; done; docker exec ashby-web-db-1 psql -q -U app -d jobs -c "SELECT pg_prewarm(reltoastrelid::regclass, 'read') FROM pg_class WHERE oid = 'jobs'::regclass" >/dev/null
 ```
 
 `deploy/db/health.sh` (also on cron, hourly) emails `EMAIL_FROM` when searches fail or are slow, the disk passes
