@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useI18n } from "./I18n";
 import JobList from "./JobList";
 import Pagination from "./Pagination";
 import { visitorCountry } from "@/lib/visitor-country";
@@ -15,6 +16,7 @@ const EMPTY: Result = { data: [], total: 0, page: 1, totalPages: 0 };
 // views are fetched here from /api/jobs, which the CDN caches per query
 // string — instead of a full server render of the page per filter combo.
 export default function FeedResults({ initial }: { initial: Result }) {
+  const { t } = useI18n();
   const qs = useSearchParams().toString();
   // `qs`: the filters this result is for, which may no longer be the ones in the URL.
   const [fetched, setFetched] = useState<{ qs: string; result: Result | "failed" } | null>(null);
@@ -47,12 +49,12 @@ export default function FeedResults({ initial }: { initial: Result }) {
   const loading = qs !== "" && fetched?.qs !== qs;
   const result = qs ? fetched?.result : initial;
   if (!result || (loading && result === "failed")) {
-    return <p className="py-20 text-center text-sm text-ink-muted">Loading jobs…</p>;
+    return <p className="py-20 text-center text-sm text-ink-muted">{t("Loading jobs…")}</p>;
   }
   if (result === "failed") {
     return (
       <div role="alert" className="py-20 text-center text-sm text-ink-muted">
-        <p>Couldn&apos;t load jobs. The site may be busy.</p>
+        <p>{t("Couldn't load jobs. The site may be busy.")}</p>
         <button
           type="button"
           onClick={() => {
@@ -61,7 +63,7 @@ export default function FeedResults({ initial }: { initial: Result }) {
           }}
           className="mt-3 h-8 px-3 text-xs font-medium border border-edge rounded-md hover:bg-surface transition-colors cursor-pointer"
         >
-          Try again
+          {t("Try again")}
         </button>
       </div>
     );
@@ -74,7 +76,7 @@ export default function FeedResults({ initial }: { initial: Result }) {
         role="status"
         className={`pointer-events-none absolute inset-x-0 top-6 z-10 mx-auto w-fit rounded-md border border-edge bg-paper px-3 py-1.5 text-sm text-ink-secondary shadow-sm transition-opacity ${loading ? "delay-200" : "opacity-0"}`}
       >
-        {loading && "Loading jobs…"}
+        {loading && t("Loading jobs…")}
       </p>
       <div aria-busy={loading} className={`transition-opacity ${loading ? "opacity-40 delay-200" : ""}`}>
         <div className="mt-2">

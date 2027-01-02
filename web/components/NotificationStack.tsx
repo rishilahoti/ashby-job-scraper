@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./LocalLink";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { NOTIFICATIONS, visibleNotifications, type AppNotification } from "@/lib/changelog";
+import { useI18n } from "@/components/I18n";
 import SurveyCard, { useSurveyOpen } from "@/components/SurveyCard";
 import PartnerCard from "@/components/PartnerCard";
 import { dismissNotifications, useDismissed } from "@/lib/notification-store";
@@ -17,13 +18,16 @@ const BUTTON = "text-xs text-ink-muted hover:text-ink transition-colors cursor-p
 // it. Dismissing the top card brings the next one forward. The sponsor card,
 // once dismissed, reappears as the header's Sponsor button. z-40 keeps it under
 // the header (z-50) and its open menus.
+// The announcements are English like the changelog they come from, so the other
+// languages show only the partner card and the survey.
 export default function NotificationStack() {
+  const { lang, t } = useI18n();
   const dismissed = useDismissed();
   const [surveyOpen, closeSurvey] = useSurveyOpen();
   const pathname = usePathname();
   // On a phone the card would cover the feedback form it links to.
   if (!dismissed || pathname === "/feedback" || pathname === "/insights" || pathname === "/contact") return null;
-  const items = visibleNotifications(dismissed);
+  const items = lang === "en" ? visibleNotifications(dismissed) : [];
   const partner = partnerLive() && !dismissed.has(partnerDismissId());
   if (items.length === 0 && !surveyOpen && !partner) return null;
 
@@ -39,7 +43,7 @@ export default function NotificationStack() {
     <>
     {/* Room to scroll the end of the page clear of the card: it covered the feed's Prev and Next. */}
     <div aria-hidden className="h-72" />
-    <section aria-label="Notifications" className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)]">
+    <section aria-label={t("Notifications")} className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)]">
       <div className="relative isolate">
         {Array.from({ length: Math.min(behind, 2) }, (_, i) => (
           <div
@@ -97,21 +101,22 @@ function ActionLink({ action, onClick }: { action: AppNotification["action"]; on
 // The header bell, beside the theme toggle: every dismissed notification
 // stays here for good, so it can be read again or its link followed later.
 export function NotificationBell() {
+  const { lang, t } = useI18n();
   const dismissed = useDismissed();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useCloseOnOutside(ref, open, setOpen);
-  if (!dismissed) return null;
-  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id));
+  if (!dismissed || (lang !== "en" && !partnerLive())) return null;
+  const docked = lang === "en" ? NOTIFICATIONS.filter((n) => dismissed.has(n.id)) : [];
   const count = docked.length + (partnerLive() ? 1 : 0);
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={`Dismissed notifications (${count})`}
+        aria-label={`${t("Notifications")} (${count})`}
         aria-expanded={open}
-        title="Dismissed notifications"
+        title={t("Notifications")}
         className="relative flex items-center justify-center w-7 h-7 ml-1 rounded text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
       >
         <BellIcon />
@@ -132,9 +137,10 @@ export function NotificationBell() {
 
 // The same list in the mobile menu, where it expands in place.
 export function MobileNotificationsRow({ onNavigate }: { onNavigate: () => void }) {
+  const { lang, t } = useI18n();
   const dismissed = useDismissed();
-  if (!dismissed) return null;
-  const docked = NOTIFICATIONS.filter((n) => dismissed.has(n.id));
+  if (!dismissed || (lang !== "en" && !partnerLive())) return null;
+  const docked = lang === "en" ? NOTIFICATIONS.filter((n) => dismissed.has(n.id)) : [];
   return (
     <details>
       <summary
@@ -144,7 +150,7 @@ export function MobileNotificationsRow({ onNavigate }: { onNavigate: () => void 
         <span className="w-4.5 h-4.5 shrink-0 flex items-center justify-center text-ink-muted">
           <BellIcon />
         </span>
-        <span className="flex-1 text-left">Notifications</span>
+        <span className="flex-1 text-left">{t("Notifications")}</span>
         <span className="text-xs font-mono text-ink-muted">{docked.length + (partnerLive() ? 1 : 0)}</span>
       </summary>
       <div className="divide-y divide-edge">

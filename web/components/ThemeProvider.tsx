@@ -6,6 +6,7 @@ export type Theme = "light" | "dark" | "system";
 
 const STORAGE_KEY = "theme";
 export const THEME_ICON = { light: "☀", dark: "☾", system: "◐" } as const;
+export const THEME_NAME = { light: "Light", dark: "Dark", system: "System" } as const;
 
 export const nextTheme = (theme: Theme): Theme => ({ light: "dark", dark: "system", system: "light" } as const)[theme];
 

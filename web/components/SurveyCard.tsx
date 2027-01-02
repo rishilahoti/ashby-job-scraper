@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useI18n } from "./I18n";
 
 // localStorage value: "done" once answered, else the ms timestamp until which
 // a dismissed card stays hidden.
@@ -33,6 +34,7 @@ export function useSurveyOpen(): [boolean, () => void] {
 }
 
 export default function SurveyCard({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const [thanks, setThanks] = useState(false);
 
   const snooze = () => {
@@ -53,16 +55,16 @@ export default function SurveyCard({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="rounded-lg border border-edge bg-paper shadow-xl p-4 animate-menu-in">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">Quick question</p>
+      <p className="text-[10px] font-mono uppercase tracking-wider text-signal mb-1">{t("Quick question")}</p>
       {thanks ? (
-        <p className="text-sm font-semibold text-ink">Thanks, that helps a lot.</p>
+        <p className="text-sm font-semibold text-ink">{t("Thanks, that helps a lot.")}</p>
       ) : (
         <>
-          <p className="text-sm font-semibold text-ink mb-1">Would you pay a little to keep this running?</p>
+          <p className="text-sm font-semibold text-ink mb-1">{t("Would you pay a little to keep this running?")}</p>
           <p className="text-xs text-ink-secondary mb-3">
-            How likely are you to pay up to $3 a month toward servers and other costs?
+            {t("How likely are you to pay up to $3 a month toward servers and other costs?")}
           </p>
-          <div role="group" aria-label="Likelihood from 1 to 5" className="flex items-center gap-2">
+          <div role="group" aria-label={t("Likelihood from 1 to 5")} className="flex items-center gap-2">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
                 key={n}
@@ -75,15 +77,15 @@ export default function SurveyCard({ onClose }: { onClose: () => void }) {
             ))}
           </div>
           <div className="flex justify-between text-[10px] text-ink-muted mt-1 mb-3">
-            <span>Not likely</span>
-            <span>Very likely</span>
+            <span>{t("Not likely")}</span>
+            <span>{t("Very likely")}</span>
           </div>
           <button
             type="button"
             onClick={snooze}
             className="text-xs text-ink-muted hover:text-ink transition-colors cursor-pointer"
           >
-            Not now
+            {t("Not now")}
           </button>
         </>
       )}

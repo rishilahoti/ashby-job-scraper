@@ -1,12 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./LocalLink";
 import type { JobWithScore } from "@/lib/types";
+import { useI18n } from "./I18n";
 import ScoreBadge from "./ScoreBadge";
 import StatusButton from "./StatusButton";
 import SourceTag from "./SourceTag";
 
 export default function JobRow({ job, index }: { job: JobWithScore; index: number }) {
+  const { t } = useI18n();
   return (
     <div
       className="animate-row group grid grid-cols-[auto_1fr_auto] gap-x-4 items-start
@@ -37,13 +39,13 @@ export default function JobRow({ job, index }: { job: JobWithScore; index: numbe
           {!job.isActive && (
             <>
               <Separator />
-              <span className="text-xs text-ink-muted font-mono">CLOSED</span>
+              <span className="text-xs text-ink-muted font-mono">{t("CLOSED")}</span>
             </>
           )}
           {job.remote && (
             <>
               <Separator />
-              <span className="text-xs text-ink-muted font-mono">REMOTE</span>
+              <span className="text-xs text-ink-muted font-mono">{t("REMOTE")}</span>
             </>
           )}
           {job.compensationSummary && (
@@ -72,13 +74,13 @@ export default function JobRow({ job, index }: { job: JobWithScore; index: numbe
         <StatusButton
           jobId={job.jobId}
           targetStatus="applied"
-          label="Applied"
+          label={t("Applied")}
           compact
         />
         <StatusButton
           jobId={job.jobId}
           targetStatus="ignored"
-          label="Ignore"
+          label={t("Ignore")}
           compact
         />
       </div>

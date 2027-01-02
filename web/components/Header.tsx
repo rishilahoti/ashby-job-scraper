@@ -1,11 +1,13 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./LocalLink";
 import { usePathname } from "next/navigation";
 import { Fragment, useRef, useState, useSyncExternalStore } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useStatuses } from "./StatusProvider";
-import { THEME_ICON, nextTheme, useTheme, type Theme } from "./ThemeProvider";
+import { useI18n } from "./I18n";
+import LanguagePicker, { MobileLanguageRow } from "./LanguagePicker";
+import { THEME_ICON, THEME_NAME, nextTheme, useTheme, type Theme } from "./ThemeProvider";
 import AccountMenu from "./AccountMenu";
 import { MobileNotificationsRow, NotificationBell } from "./NotificationStack";
 import { GITHUB_REPO, GitHubIcon, useGitHubStars } from "./GitHubBadge";
@@ -13,11 +15,12 @@ import { SPONSOR_ID, SPONSOR_URL } from "@/lib/changelog";
 import { useDismissed } from "@/lib/notification-store";
 import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 import { forYouHref, subscribeForYou } from "@/lib/for-you";
+import { localHref, type Key } from "@/lib/i18n";
 
 const FOR_YOU_ICON = "M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z";
 
 // d = the icon's svg path.
-const MOBILE_LINKS: { href: string; label: string; d: string; accent?: boolean }[] = [
+const MOBILE_LINKS: { href: string; label: Key; d: string; accent?: boolean }[] = [
   { href: "/open-source", label: "Open source", d: "M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5" },
   { href: "/changelog", label: "Changelog", d: "M9 4.5v15m6-15v15M4.5 9h15m-15 6h15" },
   { href: "/contact", label: "Contact", d: "M3 5h18v14H3z M3 6l9 7 9-7" },
@@ -29,6 +32,7 @@ const MOBILE_LINKS: { href: string; label: string; d: string; accent?: boolean }
 ];
 
 export default function Header() {
+  const { lang, t } = useI18n();
   const { appliedCount, ignoredCount } = useStatuses();
   const { theme, setTheme } = useTheme();
   const { status: sessionStatus } = useSession();
@@ -76,11 +80,16 @@ export default function Header() {
           {/* Open source has its own button beside the logo on desktop. */}
           {MOBILE_LINKS.filter(({ href }) => href !== "/open-source").map(({ href, label, accent }) => (
             <Fragment key={href}>
-              <NavLink href={href} label={label} count={counts[href]} accent={accent} />
-              {href === "/" && forYou && <NavLink href={forYou} label="For you" />}
+              <NavLink href={href} label={t(label)} count={counts[href]} accent={accent} />
+              {href === "/" && forYou && <NavLink href={forYou} label={t("For you")} />}
             </Fragment>
           ))}
           <NotificationBell />
+          <LanguagePicker
+            buttonClass="h-7 px-1.5 ml-1 rounded text-ink-muted hover:text-ink hover:bg-surface transition-colors"
+            menuClass="border-edge bg-paper"
+            linkClass="text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
+          />
           {/* Theme lives in the account dropdown once signed in, per AccountMenu. */}
           {!isAuthed && <ThemeSwitcher theme={theme} setTheme={setTheme} />}
           <AccountMenu />
@@ -91,7 +100,7 @@ export default function Header() {
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-label={menuOpen ? t("Close menu") : t("Open menu")}
             aria-expanded={menuOpen}
             className="flex items-center justify-center w-9 h-9 -mr-1.5 rounded-md text-ink-secondary hover:text-ink hover:bg-surface transition-colors cursor-pointer"
           >
@@ -107,7 +116,7 @@ export default function Header() {
                 {forYou && (
                   <MobileNavLink
                     href={forYou}
-                    label="For you"
+                    label={t("For you")}
                     d={FOR_YOU_ICON}
                     onNavigate={() => setMenuOpen(false)}
                   />
@@ -116,11 +125,11 @@ export default function Header() {
                   <MobileNavLink
                     key={href}
                     href={href}
-                    label={label}
+                    label={t(label)}
                     d={d}
                     count={counts[href]}
                     accent={accent}
-                    active={pathname === href}
+                    active={pathname === localHref(lang, href)}
                     onNavigate={() => setMenuOpen(false)}
                   />
                 ))}
@@ -128,25 +137,26 @@ export default function Header() {
               <div className="border-t border-edge p-1.5">
                 {isAuthed ? (
                   <>
-                    <MobileTextLink href="/profile" onNavigate={() => setMenuOpen(false)}>Profile</MobileTextLink>
-                    <MobileTextLink href="/profile?tab=jobs" onNavigate={() => setMenuOpen(false)}>Jobs</MobileTextLink>
-                    <MobileTextLink href="/profile?tab=integrations" onNavigate={() => setMenuOpen(false)}>Integrations</MobileTextLink>
+                    <MobileTextLink href="/profile" onNavigate={() => setMenuOpen(false)}>{t("Profile")}</MobileTextLink>
+                    <MobileTextLink href="/profile?tab=jobs" onNavigate={() => setMenuOpen(false)}>{t("Jobs")}</MobileTextLink>
+                    <MobileTextLink href="/profile?tab=integrations" onNavigate={() => setMenuOpen(false)}>{t("Integrations")}</MobileTextLink>
                   </>
                 ) : (
-                  <MobileTextLink href="/signin" onNavigate={() => setMenuOpen(false)}>Sign in</MobileTextLink>
+                  <MobileTextLink href="/signin" onNavigate={() => setMenuOpen(false)}>{t("Sign in")}</MobileTextLink>
                 )}
               </div>
               <div className="border-t border-edge p-1.5">
                 <MobileNotificationsRow onNavigate={() => setMenuOpen(false)} />
+                <MobileLanguageRow />
                 <MobileThemeRow theme={theme} setTheme={setTheme} />
                 {isAuthed && (
                   <button
                     type="button"
-                    onClick={() => { setMenuOpen(false); signOut({ callbackUrl: "/" }); }}
+                    onClick={() => { setMenuOpen(false); signOut({ callbackUrl: localHref(lang, "/") }); }}
                     className="w-full flex items-center px-3 py-2.5 rounded-md text-sm font-medium
                                text-signal hover:bg-signal-soft transition-colors cursor-pointer"
                   >
-                    Sign out
+                    {t("Sign out")}
                   </button>
                 )}
               </div>
@@ -190,6 +200,7 @@ function GitHubStars() {
 
 // Where the sponsor notification lives once it's dismissed.
 function SponsorButton() {
+  const { t } = useI18n();
   const dismissed = useDismissed();
   if (!dismissed?.has(SPONSOR_ID)) return null;
   return (
@@ -202,12 +213,13 @@ function SponsorButton() {
       className="flex items-center gap-1 h-7 px-2 rounded-md border border-edge text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors animate-menu-in"
     >
       <span className="text-pink-500" aria-hidden>♥</span>
-      <span className="hidden sm:inline">Sponsor</span>
+      <span className="hidden sm:inline">{t("Sponsor")}</span>
     </a>
   );
 }
 
 function OpenSourceLink() {
+  const { t } = useI18n();
   return (
     <Link
       href="/open-source"
@@ -215,22 +227,21 @@ function OpenSourceLink() {
       className="hidden sm:flex items-center gap-1 h-7 px-2 rounded-md border border-edge text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
     >
       <span className="font-mono text-ink-muted" aria-hidden>{"</>"}</span>
-      <span>Open source</span>
+      <span>{t("Open source")}</span>
     </Link>
   );
 }
 
-const THEME_LABEL = { light: "Light theme", dark: "Dark theme", system: "System theme" } as const;
-
 function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
-  const next = nextTheme(theme);
+  const { t } = useI18n();
+  const label = `${t("Theme")}: ${t(THEME_NAME[theme])} → ${t(THEME_NAME[nextTheme(theme)])}`;
   return (
     <button
       type="button"
-      onClick={() => setTheme(next)}
-      aria-label={`${THEME_LABEL[theme]}, click for ${THEME_LABEL[next]}`}
+      onClick={() => setTheme(nextTheme(theme))}
+      aria-label={label}
       className="flex items-center justify-center w-7 h-7 ml-1 text-xs font-medium rounded text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer border-l border-edge"
-      title={`Theme: ${theme} (click for ${next})`}
+      title={label}
     >
       <span aria-hidden="true">{THEME_ICON[theme]}</span>
     </button>
@@ -261,20 +272,21 @@ function MobileTextLink({
 }
 
 function MobileThemeRow({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
-  const next = nextTheme(theme);
+  const { t } = useI18n();
+  const label = `${t("Theme")}: ${t(THEME_NAME[theme])} → ${t(THEME_NAME[nextTheme(theme)])}`;
   return (
     <button
       type="button"
-      onClick={() => setTheme(next)}
-      aria-label={`${THEME_LABEL[theme]}, click for ${THEME_LABEL[next]}`}
+      onClick={() => setTheme(nextTheme(theme))}
+      aria-label={label}
       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium
                  text-ink-secondary hover:text-ink hover:bg-surface transition-colors cursor-pointer"
     >
       <span className="w-4.5 h-4.5 shrink-0 flex items-center justify-center text-ink-muted" aria-hidden>
         {THEME_ICON[theme]}
       </span>
-      <span className="flex-1 text-left">Theme</span>
-      <span className="text-xs font-mono text-ink-muted capitalize">{theme}</span>
+      <span className="flex-1 text-left">{t("Theme")}</span>
+      <span className="text-xs font-mono text-ink-muted">{t(THEME_NAME[theme])}</span>
     </button>
   );
 }

@@ -1,18 +1,31 @@
 import type { MetadataRoute } from "next";
 import { query, EMPTY_ON_DB_ERROR } from "@/lib/db";
 import { MIN_DESCRIPTION_CHARS } from "@/lib/content";
+import { languageLinks, pageUrl, TRANSLATIONS } from "@/lib/i18n";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ashbyhq-scraper.vercel.app";
 
 export const revalidate = 86400;
 
+// The pages every language has an indexed version of, each listing the others.
+const translations: MetadataRoute.Sitemap = ["/home", "/"].flatMap((path) =>
+  TRANSLATIONS.map((lang) => ({
+    url: pageUrl(siteUrl, lang, path),
+    lastModified: new Date(),
+    changeFrequency: "weekly" as const,
+    priority: 0.6,
+    alternates: { languages: languageLinks(siteUrl, path) },
+  }))
+);
+
 const staticUrls: MetadataRoute.Sitemap = [
-  { url: `${siteUrl}/home`, lastModified: new Date(), changeFrequency: "weekly", priority: 1.0 },
+  { url: `${siteUrl}/home`, lastModified: new Date(), changeFrequency: "weekly", priority: 1.0, alternates: { languages: languageLinks(siteUrl, "/home") } },
   { url: `${siteUrl}/insights`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
   { url: `${siteUrl}/open-source`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
   { url: `${siteUrl}/contact`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
   { url: `${siteUrl}/privacy`, lastModified: new Date(), changeFrequency: "yearly", priority: 0.3 },
-  { url: siteUrl, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9 },
+  { url: siteUrl, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9, alternates: { languages: languageLinks(siteUrl, "/") } },
+  ...translations,
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

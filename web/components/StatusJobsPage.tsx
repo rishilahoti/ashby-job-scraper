@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useStatuses } from "@/components/StatusProvider";
 import { useJobsByIds } from "@/lib/useJobsByIds";
 import JobList from "@/components/JobList";
+import { useI18n } from "@/components/I18n";
 
 // The Applied and Ignored pages: every job the user marked with `status`.
 export default function StatusJobsPage({
@@ -15,6 +16,7 @@ export default function StatusJobsPage({
   title: string;
   empty: string;
 }) {
+  const { t } = useI18n();
   const { statuses } = useStatuses();
 
   const ids = useMemo(
@@ -35,12 +37,12 @@ export default function StatusJobsPage({
       </div>
 
       {incomplete && (
-        <p className="mb-4 text-sm text-ink-muted">Some jobs couldn&apos;t load. Refresh to retry.</p>
+        <p className="mb-4 text-sm text-ink-muted">{t("Some jobs couldn't load. Refresh to retry.")}</p>
       )}
 
       {loading ? (
         <div className="py-20 text-center">
-          <p className="text-sm text-ink-muted animate-pulse">Loading...</p>
+          <p className="text-sm text-ink-muted animate-pulse">{t("Loading...")}</p>
         </div>
       ) : (
         <JobList jobs={jobs} emptyMessage={empty} />

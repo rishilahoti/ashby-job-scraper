@@ -1,12 +1,15 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./LocalLink";
 import { useRef, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
-import { THEME_ICON, nextTheme, useTheme } from "./ThemeProvider";
+import { useI18n } from "./I18n";
+import { THEME_ICON, THEME_NAME, nextTheme, useTheme } from "./ThemeProvider";
+import { localHref } from "@/lib/i18n";
 import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
 
 export default function AccountMenu() {
+  const { lang, t } = useI18n();
   const { data: session, status } = useSession();
   const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
@@ -23,7 +26,7 @@ export default function AccountMenu() {
         className="flex items-center px-3 py-1.5 rounded-md text-sm font-medium
                    text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
       >
-        Sign in
+        {t("Sign in")}
       </Link>
     );
   }
@@ -33,7 +36,7 @@ export default function AccountMenu() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Account menu"
+        aria-label={t("Account menu")}
         aria-expanded={open}
         className="flex items-center justify-center w-8 h-8 p-0 rounded-full overflow-hidden
                    border border-edge hover:border-edge-strong transition-colors cursor-pointer"
@@ -57,9 +60,9 @@ export default function AccountMenu() {
             <p className="px-2 py-1 text-xs text-ink-muted truncate">{session.user.email}</p>
           </div>
           <div className="p-1.5">
-            <MenuLink href="/profile" onNavigate={() => setOpen(false)}>Profile</MenuLink>
-            <MenuLink href="/profile?tab=jobs" onNavigate={() => setOpen(false)}>Jobs</MenuLink>
-            <MenuLink href="/profile?tab=integrations" onNavigate={() => setOpen(false)}>Integrations</MenuLink>
+            <MenuLink href="/profile" onNavigate={() => setOpen(false)}>{t("Profile")}</MenuLink>
+            <MenuLink href="/profile?tab=jobs" onNavigate={() => setOpen(false)}>{t("Jobs")}</MenuLink>
+            <MenuLink href="/profile?tab=integrations" onNavigate={() => setOpen(false)}>{t("Integrations")}</MenuLink>
             <button
               type="button"
               onClick={() => setTheme(nextTheme(theme))}
@@ -67,18 +70,18 @@ export default function AccountMenu() {
                          text-ink-secondary hover:text-ink hover:bg-surface transition-colors cursor-pointer"
             >
               <span className="w-4 text-center text-ink-muted" aria-hidden>{THEME_ICON[theme]}</span>
-              <span className="flex-1 text-left">Theme</span>
-              <span className="text-xs font-mono text-ink-muted capitalize">{theme}</span>
+              <span className="flex-1 text-left">{t("Theme")}</span>
+              <span className="text-xs font-mono text-ink-muted">{t(THEME_NAME[theme])}</span>
             </button>
           </div>
           <div className="p-1.5 border-t border-edge">
             <button
               type="button"
-              onClick={() => signOut({ callbackUrl: "/" })}
+              onClick={() => signOut({ callbackUrl: localHref(lang, "/") })}
               className="w-full text-left px-2 py-1.5 rounded-md text-sm text-signal
                          hover:bg-signal-soft transition-colors cursor-pointer"
             >
-              Sign out
+              {t("Sign out")}
             </button>
           </div>
         </div>

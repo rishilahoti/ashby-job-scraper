@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "languages",
+    date: "2027-01-02",
+    title: "Use the site in your language",
+    description:
+      "The feed, home page, job pages and resume matching are now available in Spanish, Japanese, French, German, Portuguese and Hindi. Pick a language from the globe in the header and it's remembered in this browser. Job posts stay in the language the company wrote them in.",
+  },
+  {
     id: "jobs-near-you-first",
     date: "2027-01-02",
     title: "Searches start with jobs in your country",

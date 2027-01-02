@@ -52,6 +52,11 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.025em;
 }
 
+/* The tight spacing of the Latin headings breaks joined Hindi letters and crowds Japanese. */
+:is(:lang(hi), :lang(ja)) :is(h1, h2, h3, a, button, summary, dd) {
+  letter-spacing: normal !important;
+}
+
 ::selection {
   background: var(--color-signal);
   color: white;

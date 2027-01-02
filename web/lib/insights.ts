@@ -18,13 +18,13 @@ export type HiringReport = {
   salaries: { department: string; currency: string; samples: number; quartiles: number[] }[];
 };
 
-export function dateRange(asOf: string, offset: number, days = 7) {
+export function dateRange(asOf: string, offset: number, days = 7, locale = "en-US") {
   const day = (back: number) => new Date(Date.parse(asOf) - back * 86400000)
-    .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    .toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   return `${day(offset + days)} – ${day(offset + 1)}`;
 }
 
-export const formatNumber = (value: number) => Math.round(value).toLocaleString("en-US");
+export const formatNumber = (value: number, locale = "en-US") => Math.round(value).toLocaleString(locale);
 export const share = (part: number, total: number) => total ? `${(100 * part / total).toFixed(1)}%` : "—";
 
 // Tags match plain words, so outside technical roles they mislead: "react
