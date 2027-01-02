@@ -178,7 +178,7 @@ const getCachedJobsPage = unstable_cache(
       if (filters.match?.length) {
         order.push(`cardinality(ARRAY(SELECT unnest(matched_keywords) INTERSECT SELECT unnest(${pushParam(dataParams, filters.match)}::text[]))) DESC`);
       }
-      if (filters.search) order.push(...searchOrderSql(dataParams, filters.search, places));
+      if (filters.search) order.push(...searchOrderSql(dataParams, filters.search, places, filters.near));
       order.push(`${SCORE_EXPR} DESC`, "published_at DESC", "id DESC");
     }
 

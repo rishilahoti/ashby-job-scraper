@@ -100,3 +100,11 @@ test("searchOrderSql: a typed place orders by where the job is, not by the title
   searchOrderSql(quoted, '"data scientist" -senior', []);
   assert.match(String(quoted[1]), /\)data scientist\(/);
 });
+
+test("searchOrderSql: the visitor's country comes after the title match, before the exact words", () => {
+  const near = /^ts_rank\(.+ DESC, \(CASE WHEN places && \$2::text\[\] THEN 0 WHEN remote AND .+ THEN 1 ELSE 2 END\), \(title_tsv @@/;
+  assert.match(searchOrderSql([], "designer", ["India"], "India").join(", "), near);
+  assert.match(searchOrderSql([], '"product designer"', ["India"], "India").join(", "), near);
+  assert.match(searchOrderSql([], "remote designer", ["India"], "India").join(", "), / remote DESC, \(CASE WHEN places/);
+  assert.doesNotMatch(searchOrderSql([], "designer", ["India"]).join(), /places/);
+});

@@ -15,7 +15,7 @@ export default function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="font-display text-xl font-bold tracking-tight mb-2">Privacy policy</h1>
-      <p className="text-xs text-ink-muted mb-6">Last updated December 24, 2026</p>
+      <p className="text-xs text-ink-muted mb-6">Last updated January 2, 2027</p>
 
       <p className={P}>
         Ashby Jobs (jobs.whatrunsindia.com) lists public job postings from company career pages. You can
@@ -63,6 +63,10 @@ export default function PrivacyPage() {
         To stop abuse, we count requests per IP address when you request a sign-in code, add a
         company, read your years of experience, answer the survey, or send feedback. Those counts are
         deleted after about a day.
+      </p>
+      <p className={P}>
+        When you search, Cloudflare tells your browser which country your IP address is in, and we list
+        jobs in that country first. We use only the country, and we don&apos;t store it with your account.
       </p>
 
       <h2 className={H2}>Advertising</h2>

@@ -12,12 +12,12 @@ const config = require('../src/config');
 const dbTest = /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(config.db.url) ? test : test.skip;
 
 // The jobs of a company that the site's search finds for a text, in its order.
-async function search(db, company, text) {
+async function search(db, company, text, near) {
   const { buildSearchSql, searchOrderSql } = await import('../web/lib/search-terms.ts');
   const params = [company];
   const { rows } = await db.query(
     `SELECT job_id FROM jobs WHERE company = $1 AND is_active AND ${buildSearchSql(params, text)}
-     ORDER BY ${searchOrderSql(params, text, []).join(', ')}, job_id`,
+     ORDER BY ${searchOrderSql(params, text, [], near).join(', ')}, job_id`,
     params
   );
   return rows.map((r) => r.job_id);
@@ -218,6 +218,31 @@ dbTest('a search reaches rows only through the search index', async () => {
     await client.query('ROLLBACK');
     client.release();
   }
+});
+
+dbTest("a search puts the visitor's country first, then remote jobs that name no place", async () => {
+  await initDb();
+  const pool = getPool();
+  await pool.query(`DELETE FROM jobs WHERE company = 'NearTestCo'`);
+  const insert = (jobId, title, places, remote) =>
+    pool.query(
+      `INSERT INTO jobs (job_id, company, title, description, places, remote, scraped_at, published_at, content_hash)
+       VALUES ($1, 'NearTestCo', $2, 'Our product.', $3, $4, NOW(), NOW(), 'h')`,
+      [jobId, title, places, remote]
+    );
+  await insert('1-us-remote', 'Product Designer', ['United States'], true);
+  await insert('2-anywhere', 'Product Designer', [], true);
+  await insert('3-unplaced', 'Product Designer', null, true);
+  await insert('4-office', 'Product Designer', [], false);
+  await insert('5-india', 'Product Designer', ['Pune (India)', 'India'], false);
+  await insert('6-india-weaker', 'Design Lead', ['India'], false);
+
+  // The title still comes first: a local job that says less of it is last.
+  assert.deepEqual(await search(pool, 'NearTestCo', 'product designer', 'India'),
+    ['5-india', '2-anywhere', '3-unplaced', '1-us-remote', '4-office', '6-india-weaker']);
+  assert.deepEqual(await search(pool, 'NearTestCo', 'product designer', 'United States'),
+    ['1-us-remote', '2-anywhere', '3-unplaced', '4-office', '5-india', '6-india-weaker']);
+  await pool.query(`DELETE FROM jobs WHERE company = 'NearTestCo'`);
 });
 
 dbTest('a scrape query survives the Node process stalling like production did', { timeout: 120000 }, async () => {

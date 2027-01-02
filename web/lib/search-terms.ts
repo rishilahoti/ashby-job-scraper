@@ -116,7 +116,8 @@ function typedPlaceSql(params: SqlParam[], text: string, places: string[]): stri
 }
 
 // The ORDER BY keys of a search, best jobs first; the feed's usual order settles what is left.
-export function searchOrderSql(params: SqlParam[], search: string, places: string[]): string[] {
+// `near`: the visitor's country; /api/jobs leaves it out when the search names a place.
+export function searchOrderSql(params: SqlParam[], search: string, places: string[], near?: string): string[] {
   const typed = hasSearchSyntax(search) ? null : splitPlaces(search, places);
   const words = typed ? typed.rest : search;
   const q = words && tsquerySql(params, words);
@@ -131,6 +132,11 @@ export function searchOrderSql(params: SqlParam[], search: string, places: strin
   // The place is not a title word: "India" in a title beat better jobs that are in India.
   if (typed?.places.length) keys.push(`COALESCE(places && ${pushParam(params, typed.places)}::text[], FALSE) DESC`);
   if (typed?.remote) keys.push("remote DESC");
+  // Then remote jobs that name no place, which may be open to the visitor too. Not level with
+  // the country's own: the score favours remote and would put them all above those.
+  if (near) {
+    keys.push(`(CASE WHEN places && ${pushParam(params, [near])}::text[] THEN 0 WHEN remote AND COALESCE(cardinality(places), 0) = 0 THEN 1 ELSE 2 END)`);
+  }
   if (words) {
     // Then titles that say it as typed: to the rank, "designer" is any "design" and the "AI"
     // of a company name counts. Only titles with the words at all are worth the slower look.

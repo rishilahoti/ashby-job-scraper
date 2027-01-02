@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveLocations, splitPlaces } from "./location-filter.ts";
+import { resolveLocations, namesPlace, splitPlaces } from "./location-filter.ts";
 
 const PLACES = ["India", "Bengaluru (India)", "London (United Kingdom)", "London (Canada)"];
 const resolve = (raw: string) => resolveLocations(raw, PLACES);
@@ -43,4 +43,12 @@ test("splitPlaces: nothing to take out", () => {
   // Only busy places: small towns are often ordinary words (Mobile, Reading).
   const many = [...Array.from({ length: 300 }, (_, i) => `Town ${i}`), "Mobile (United States)"];
   assert.equal(splitPlaces("mobile developer", many), null);
+});
+
+test("namesPlace: the visitor's country has no say once they say where", () => {
+  for (const s of ["software engineer india", "software engineer US", "designer europe", '"data scientist" india',
+    "react india -senior", "designer OR writer bangalore", "sales u.s."]) assert.equal(namesPlace(s, BUSY), true, s);
+  for (const s of ["software engineer", "remote react", "designer -india", 'designer -"new york"', "customer success", "campus recruiter"]) {
+    assert.equal(namesPlace(s, BUSY), false, s);
+  }
 });
