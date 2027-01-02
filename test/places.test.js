@@ -87,3 +87,11 @@ test('tagPlaces uses the board country for every job', () => {
   assert.ok(jobs[2].places.includes('Radlett (United Kingdom)'));
   assert.deepEqual(jobs[3].places, []);
 });
+
+test("country-names.json (the site's visitor country) has the labels jobs are tagged with", () => {
+  const names = require('../src/normalize/country-names.json');
+  assert.equal(names.IN, 'India');
+  for (const code of ['US', 'NL', 'TR', 'HK', 'CI', 'CZ', 'KR', 'AE']) {
+    assert.ok(parsePlaces(names[code]).includes(names[code]), `${code}: ${names[code]}`);
+  }
+});

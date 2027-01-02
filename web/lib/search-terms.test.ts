@@ -93,10 +93,21 @@ test("searchOrderSql: a typed place orders by where the job is, not by the title
   assert.deepEqual(params, ["ai engineer", ["India"], "(^|[^a-zA-Z0-9+#])ai engineer($|[^a-zA-Z0-9+#])"]);
   assert.match(sql, /^ts_rank\(.+ DESC, COALESCE\(places && \$2::text\[\], FALSE\) DESC, \(title_tsv @@ .+ AND title ~\* \$3\) DESC/);
 
+  // The visitor's own country has no say once they name a place.
+  assert.equal(searchOrderSql([], "ai engineer india", ["India"], "Germany").join(", "), sql);
+
   // Nothing but a place: no words to rank on.
   assert.doesNotMatch(searchOrderSql([], "jobs in india", ["India"]).join(), /ts_rank|title/);
   // A phrase is compared without its quotes.
   const quoted: (string | number | boolean | string[])[] = [];
   searchOrderSql(quoted, '"data scientist" -senior', []);
   assert.match(String(quoted[1]), /\)data scientist\(/);
+});
+
+test("searchOrderSql: the visitor's country comes after the title match, before the exact words", () => {
+  const near = /^ts_rank\(.+ DESC, \(CASE WHEN places && \$2::text\[\] THEN 0 WHEN remote AND .+ THEN 1 ELSE 2 END\), \(title_tsv @@/;
+  assert.match(searchOrderSql([], "designer", ["India"], "India").join(", "), near);
+  assert.match(searchOrderSql([], '"product designer"', ["India"], "India").join(", "), near);
+  assert.match(searchOrderSql([], "remote designer", ["India"], "India").join(", "), / remote DESC, \(CASE WHEN places/);
+  assert.doesNotMatch(searchOrderSql([], "designer", ["India"]).join(), /places/);
 });

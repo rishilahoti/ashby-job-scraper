@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import JobList from "./JobList";
 import Pagination from "./Pagination";
+import { visitorCountry } from "@/lib/visitor-country";
 import type { JobWithScore, PaginatedResult } from "@/lib/types";
 
 type Result = PaginatedResult<JobWithScore>;
@@ -22,7 +23,10 @@ export default function FeedResults({ initial }: { initial: Result }) {
   useEffect(() => {
     if (!qs) return;
     let cancelled = false;
-    fetch(`/api/jobs?${qs}`)
+    // A search lists jobs in the visitor's own country first.
+    const near = new URLSearchParams(qs).get("search") ? visitorCountry() : Promise.resolve("");
+    near
+      .then((country) => fetch(`/api/jobs?${qs}${country && `&near=${country}`}`))
       .then((r) => {
         // 400 = a company we don't have: nothing to show, and a retry won't change it.
         if (r.status === 400) return EMPTY;

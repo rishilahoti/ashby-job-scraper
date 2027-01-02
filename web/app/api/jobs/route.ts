@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getJobs, getCompanies, getLocations } from '@/lib/query';
 import { POSITIVE_TAG_OPTIONS, EXPERIENCE_OPTIONS } from '@/lib/scoring';
 import { DEPARTMENT_GROUPS } from '../../../../src/normalize/departments';
+import countryNames from '../../../../src/normalize/country-names.json';
 import { PROVIDERS } from '@/lib/providers';
 import type { JobFilters } from '@/lib/types';
 import { parseLocationValues, resolveLocations } from '@/lib/location-filter';
@@ -127,6 +128,12 @@ export async function GET(request: NextRequest) {
 		if (sort && SORT_OPTIONS.has(sort)) {
 			filters.sort = sort as JobFilters['sort'];
 		}
+
+		// The visitor's country (FeedResults). In the URL, not read from Cloudflare's header here:
+		// Cloudflare keeps one answer per URL, so the first visitor's country would order everyone's.
+		// Left out where it changes nothing, so those searches still share one cached answer.
+		const near = (countryNames as Record<string, string>)[sp.get('near')?.match(/^[A-Z]{2}$/)?.[0] ?? ''];
+		if (near && filters.search && !filters.locations && (filters.sort ?? 'score') === 'score') filters.near = near;
 
 		filters.page = safeInt(sp.get('page'), 1, MAX_PAGE);
 		const limit = safeInt(sp.get('limit'), 40, MAX_LIMIT);

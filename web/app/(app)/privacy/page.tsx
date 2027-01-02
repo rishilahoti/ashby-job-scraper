@@ -64,6 +64,10 @@ export default function PrivacyPage() {
         company, read your years of experience, answer the survey, or send feedback. Those counts are
         deleted after about a day.
       </p>
+      <p className={P}>
+        When you search, Cloudflare tells your browser which country your IP address is in, and we list
+        jobs in that country first. We use only the country, and we don&apos;t store it with your account.
+      </p>
 
       <h2 className={H2}>Advertising</h2>
       <p className={P}>

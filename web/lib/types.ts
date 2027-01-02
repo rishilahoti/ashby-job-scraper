@@ -45,6 +45,8 @@ export interface JobFilters {
   // Jobs asking at most this many years of experience, or not saying.
   maxYears?: number;
   sort?: "score" | "newest" | "oldest";
+  // The visitor's country (a place label): a search puts its jobs first.
+  near?: string;
   page?: number;
   limit?: number;
 }

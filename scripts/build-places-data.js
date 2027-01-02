@@ -1,5 +1,6 @@
 // Builds src/normalize/places-data.json.gz, the gazetteer src/normalize/places.js
-// reads, from GeoNames (https://www.geonames.org, CC BY 4.0). Rerun it to refresh:
+// reads, and country-names.json (the site's country code -> place label) from
+// GeoNames (https://www.geonames.org, CC BY 4.0). Rerun it to refresh:
 //
 //   curl -O https://download.geonames.org/export/dump/cities1000.zip && unzip cities1000.zip
 //   curl -O https://download.geonames.org/export/dump/admin1CodesASCII.txt
@@ -39,4 +40,6 @@ for (const f of lines('cities1000.txt')) {
 const out = path.join(__dirname, '..', 'src', 'normalize', 'places-data.json.gz');
 const data = { source: `GeoNames (geonames.org, CC BY 4.0), built ${new Date().toISOString().slice(0, 10)}`, countries, regions, cities };
 fs.writeFileSync(out, zlib.gzipSync(JSON.stringify(data), { level: 9 }));
+fs.writeFileSync(path.join(path.dirname(out), 'country-names.json'),
+  JSON.stringify(Object.fromEntries(countries.map(([iso2, , name]) => [iso2, name])), null, 1) + '\n');
 console.log(`${countries.length} countries, ${regions.length} regions, ${cities.length} cities -> ${out} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB)`);

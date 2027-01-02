@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "jobs-near-you-first",
+    date: "2027-01-02",
+    title: "Searches start with jobs in your country",
+    description:
+      "Search a role like \"software engineer\" and jobs in the country you're browsing from come first, then remote jobs that don't name a country, then everywhere else. Nothing is hidden. To look elsewhere, add a place to your search or pick a location.",
+  },
+  {
     id: "better-search-order",
     date: "2027-01-02",
     title: "Search finds the right jobs first, and faster",
