@@ -30,6 +30,7 @@ test("splitPlaces: takes a typed place out of the search text", () => {
   assert.deepEqual(split("nurse New York"), { rest: "nurse", places: ["New York (United States)"], remote: false });
   assert.deepEqual(split("netherlands"), { rest: "", places: ["The Netherlands"], remote: false });
   assert.deepEqual(split("sales USA"), { rest: "sales", places: ["United States"], remote: false });
+  assert.deepEqual(split("engineer banglore"), { rest: "engineer", places: ["Bengaluru (India)"], remote: false });
   assert.deepEqual(split("remote react"), { rest: "react", places: [], remote: true });
   assert.deepEqual(split("jobs in india"), { rest: "", places: ["India"], remote: false });
   // A city with its country means the city.

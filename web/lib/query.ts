@@ -1,9 +1,9 @@
 import { unstable_cache } from "next/cache";
-import { query, feedQuery, EMPTY_ON_DB_ERROR } from "./db";
+import { query, feedQuery, searchQuery, EMPTY_ON_DB_ERROR } from "./db";
 import rulesData from "../../src/config/rules.json";
-import { type SqlParam, pushParam, buildSearchSql, tsquerySql } from "./search-terms";
+import { type SqlParam, pushParam, buildSearchSql, searchOrderSql } from "./search-terms";
 import { employmentTypeSql } from "./employment-type";
-import { shareFor } from "./share-for";
+import { shareByKey, shareFor } from "./share-for";
 import { ANNUAL_MIDPOINT, REPORT_SQL, TECH_GROUPS, type HiringReport, type JobDetail } from "./insights";
 import type { JobWithScore, JobFilters, PaginatedResult } from "./types";
 
@@ -80,6 +80,14 @@ const shareList = <T>(load: () => Promise<T>) => shareFor(CACHE_REVALIDATE * 100
 // kept the server's disk busy for hours. Visitors rarely go past job 2,300.
 export const MAX_DEPTH = 10_000;
 
+// A search's jobs in order, for all of its pages. Finding and sorting them is nearly all the
+// work and the same for every page: five pages asked at once took five connections and up
+// to 9 s. About 80 KB for a full list.
+const shareRanking = shareByKey<{ ids: number[]; total: number }>(10 * 60 * 1000, 100);
+
+// How many jobs from the top have their repeats moved down.
+const REPEATS_DEPTH = 1000;
+
 // Returns plain Record, not Map — unstable_cache requires JSON-serializable return values.
 const getCanonicalCompanyNamesRecord = withStaleFallback(unstable_cache(
   shareList(async (): Promise<Record<string, string>> => {
@@ -97,21 +105,6 @@ const getCanonicalCompanyNamesRecord = withStaleFallback(unstable_cache(
 
 // --- Public API ---
 
-// How well a job's title/company match the search box text; higher is
-// better, 0 when only other fields matched (those then follow by score).
-// title_tsv, not search_tsv: it's small and stored in the row, while ranking
-// on search_tsv read every match's ~2.6KB tsvector from TOAST (7s for "AI").
-// Ranked against the query's terms OR'd, not AND'd: ts_rank on the AND form
-// scores a title with only some of the words (or any -excluded one) the same
-// 1e-20 as a title with none, so partial title hits never ranked first.
-// strip(): a title that repeats the word ("Engineer II, Engineer III or Senior
-// Engineer") is no better a match; 2,500 of them came before every other job. Not for
-// "quoted phrases": those need the word positions strip() removes.
-function searchRankSql(params: SqlParam[], search: string): string {
-  const titleWords = search.includes('"') ? "title_tsv" : "strip(title_tsv)";
-  return `ts_rank(${titleWords}, replace(${tsquerySql(params, search)}::text, ' & ', ' | ')::tsquery)`;
-}
-
 // The SQL WHERE conditions for a feed query's filters. `places`: every place label.
 function filterSql(f: JobFilters, params: SqlParam[], places: string[]): string[] {
   const wheres = ["is_active = TRUE"];
@@ -124,10 +117,9 @@ function filterSql(f: JobFilters, params: SqlParam[], places: string[]): string[
   if (f.locations?.length) wheres.push(`places && ${pushParam(params, f.locations)}::text[]`);
   // Full-text over title/company/department/location/description: whole
   // words, any order, plus websearch syntax — "exact phrase", -exclude, or.
-  // Always through job_search_ids (src/store/db.js), never search_tsv @@
-  // directly: that's what keeps every search on the GIN index. Terms FTS
-  // itself mangles (symbols, short acronym-like terms) fall back to a
-  // literal title match instead — see buildSearchSql.
+  // Only through searchQuery, whose settings keep every search on the GIN
+  // index. Terms FTS itself mangles (symbols, short acronym-like terms) fall
+  // back to a literal title match instead — see buildSearchSql.
   if (f.search) wheres.push(buildSearchSql(params, f.search, places));
   if (f.tags?.length) wheres.push(`matched_keywords @> ${pushParam(params, f.tags.map((t) => t.toLowerCase()))}::text[]`);
   // Any shared tag (&&, on the same GIN index), unlike tags' all-of (@>).
@@ -170,53 +162,72 @@ const getCachedJobsPage = unstable_cache(
     // Own copy of params: the relevance rank adds one only the data query
     // uses, and an unused param would break the COUNT query.
     const dataParams: SqlParam[] = [...params];
-    let orderBy: string;
+    const byDate = filters.sort === "newest" || filters.sort === "oldest";
+    const order: string[] = [];
     if (filters.sort === "newest") {
       // No NULLS LAST: idx_jobs_active_published isn't built that way, and every live job has a date.
-      orderBy = "ORDER BY published_at DESC, id DESC";
+      order.push("published_at DESC", "id DESC");
     } else if (filters.sort === "oldest") {
-      orderBy = "ORDER BY published_at ASC NULLS LAST, id DESC";
+      order.push("published_at ASC NULLS LAST", "id DESC");
     } else {
-      // When searching, best text match first, then the usual score. A resume
-      // match puts the jobs sharing the most of its tags first. With an
-      // experience filter, jobs that say they fit come before ones that don't say.
-      let rank = filters.search ? `${searchRankSql(dataParams, filters.search)} DESC, ` : "";
+      // With an experience or job type filter, jobs that say they fit come before ones
+      // that don't say. A resume match puts the jobs sharing the most of its tags first.
+      // When searching, best text match first, then the usual score.
+      if (employment?.unknownLast) order.push(employment.unknownLast);
+      if (filters.maxYears !== undefined) order.push("(min_years IS NULL)");
       if (filters.match?.length) {
-        rank = `cardinality(ARRAY(SELECT unnest(matched_keywords) INTERSECT SELECT unnest(${pushParam(dataParams, filters.match)}::text[]))) DESC, ${rank}`;
+        order.push(`cardinality(ARRAY(SELECT unnest(matched_keywords) INTERSECT SELECT unnest(${pushParam(dataParams, filters.match)}::text[]))) DESC`);
       }
-      if (filters.maxYears !== undefined) rank = `(min_years IS NULL), ${rank}`;
-      if (employment?.unknownLast) rank = `${employment.unknownLast}, ${rank}`;
-      orderBy = `ORDER BY ${rank}${SCORE_EXPR} DESC, published_at DESC, id DESC`;
+      if (filters.search) order.push(...searchOrderSql(dataParams, filters.search, places));
+      order.push(`${SCORE_EXPR} DESC`, "published_at DESC", "id DESC");
     }
 
-    const pageSql = `${orderBy} LIMIT ${pushParam(dataParams, limit)} OFFSET ${pushParam(dataParams, offset)}`;
-    const countJobs = async () =>
-      Number((await feedQuery<{ count: string }>(`SELECT COUNT(*) FROM ${from}`, params)).rows[0]?.count ?? 0);
     let scored: JobWithScore[];
     let total: number;
     if (filters.search) {
-      // Finding the matches is nearly all the work, so count and sort them in one go: two
-      // queries at once took up to twice as long. Only ids are sorted; the page's rows are
-      // read after. Without a search two are faster: the indexes give the count or the order.
-      const { rows } = await feedQuery<JobWithScore & { total?: number }>(
-        `SELECT ${LIST_COLUMNS_BULK}, total
-         FROM (SELECT id AS hit, total, ROW_NUMBER() OVER () AS place
-               FROM (SELECT id, COUNT(*) OVER ()::int AS total FROM ${from} ${pageSql}) ranked) hits
-         JOIN jobs ON jobs.id = hit
+      const ranking = await shareRanking(JSON.stringify({ ...filters, page: undefined, limit: undefined }), async () => {
+        // The keys are worked out in a subquery of their own (OFFSET 0 keeps it one), where
+        // Postgres splits them over its workers and only they are counted and sorted: 1.6 s
+        // instead of 3.3 s for "manager", 380K jobs.
+        const direction = / (DESC|ASC NULLS LAST)$/;
+        const keys = order.map((key, i) => `${key.replace(direction, "")} AS k${i}`);
+        const byKeys = order.map((key, i) => `k${i}${key.match(direction)?.[0] ?? ""}`);
+        const ranked = `WITH ranked AS (
+            SELECT id, total, ROW_NUMBER() OVER () AS place
+            FROM (SELECT id, COUNT(*) OVER ()::int AS total
+                  FROM (SELECT id, ${keys.join(", ")} FROM ${from} OFFSET 0) matches
+                  ORDER BY ${byKeys.join(", ")} LIMIT ${MAX_DEPTH}) sorted)`;
+        // An employer's other copies of a job (one per city: 19 of the first 20 for "remote
+        // react developer") come after the other jobs of the first thousand.
+        const { rows } = await searchQuery<{ ids: number[] | null; total: number | null }>(
+          byDate
+            ? `${ranked} SELECT array_agg(id ORDER BY place) AS ids, MAX(total) AS total FROM ranked`
+            : `${ranked}
+               SELECT array_agg(id ORDER BY place > ${REPEATS_DEPTH}, copy > 1, place) AS ids, MAX(total) AS total
+               FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY job ORDER BY place) AS copy
+                     FROM (SELECT *, CASE WHEN place <= ${REPEATS_DEPTH} THEN
+                             (SELECT lower(concat_ws(' | ', company, title)) FROM jobs WHERE jobs.id = ranked.id) END AS job
+                           FROM ranked) named) copies`,
+          dataParams
+        );
+        return { ids: rows[0].ids ?? [], total: rows[0].total ?? 0 };
+      });
+      total = ranking.total;
+      scored = (await query<JobWithScore>(
+        `SELECT ${LIST_COLUMNS_BULK}
+         FROM unnest($1::int[]) WITH ORDINALITY AS hits (hit, place) JOIN jobs ON jobs.id = hit
          ORDER BY place`,
-        dataParams
-      );
-      // Past the last page there is no row to carry the count.
-      total = rows[0]?.total ?? (offset ? await countJobs() : 0);
-      for (const row of rows) delete row.total;
-      scored = rows;
+        [ranking.ids.slice(offset, offset + limit).map(String)]
+      )).rows;
     } else {
+      // Two queries: the indexes give the count or the order, not both.
+      const pageSql = `ORDER BY ${order.join(", ")} LIMIT ${pushParam(dataParams, limit)} OFFSET ${pushParam(dataParams, offset)}`;
       const [page, count] = await Promise.all([
         feedQuery<JobWithScore>(`SELECT ${LIST_COLUMNS_BULK} FROM ${from} ${pageSql}`, dataParams),
-        countJobs(),
+        feedQuery<{ count: string }>(`SELECT COUNT(*) FROM ${from}`, params),
       ]);
       scored = page.rows;
-      total = count;
+      total = Number(count.rows[0]?.count ?? 0);
     }
     // Only tidies the spelling of company names, so the jobs don't wait on it succeeding.
     const canonicalRecord = await getCanonicalCompanyNamesRecord().catch((err) => {
@@ -227,8 +238,8 @@ const getCachedJobsPage = unstable_cache(
 
     return { data: scored, total, page, totalPages: Math.ceil(Math.min(total, MAX_DEPTH) / limit) };
   },
-  // v7: job types, typed places and title ranking changed — don't serve v6's result sets.
-  ["jobs-page-v7"],
+  // v8: the order of search results changed — don't serve v7's result sets.
+  ["jobs-page-v8"],
   { revalidate: CACHE_REVALIDATE }
 );
 

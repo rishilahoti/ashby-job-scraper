@@ -57,6 +57,11 @@ function titleWordBoundarySql(params: SqlParam[], term: string): string {
   return `title ~* ${pushParam(params, pattern)}`;
 }
 
+// "phrase", -exclude or OR.
+function hasSearchSyntax(search: string): boolean {
+  return /"|(^|\s)(-|OR\b)/.test(search);
+}
+
 // Splits the search box text into FTS-friendly terms and fallback terms,
 // combining "title must literally contain X" (fallback) with "full-text
 // match on the rest" (AND) rather than replacing one with the other, so
@@ -65,8 +70,8 @@ function titleWordBoundarySql(params: SqlParam[], term: string): string {
 // query uses websearch syntax ("phrase", -exclude, OR) — splitting on
 // whitespace would mangle that.
 export function buildSearchSql(params: SqlParam[], search: string, places: string[] = []): string {
-  if (search.includes('"') || /(^|\s)(-|OR\b)/.test(search)) {
-    return `id = ANY(ARRAY(${matchingIdsSql(params, search)}))`;
+  if (hasSearchSyntax(search)) {
+    return `(${matchesSql(params, search)})`;
   }
 
   const terms = search.split(/\s+/).filter(Boolean);
@@ -76,29 +81,61 @@ export function buildSearchSql(params: SqlParam[], search: string, places: strin
 
   const ftsText = terms.filter((t) => !isSpecialTerm(t)).join(" ");
   if (ftsText) {
-    // = ANY(ARRAY(...)), not IN (SELECT ...): the array becomes one bitmap scan that reads
-    // the matching rows in table order; IN probed the primary key once per match, at random
-    // (12.7 s vs 4.6 s for "product manager" at 518K active jobs, 2026-11).
-    clauses.push(`id = ANY(ARRAY(${matchingIdsSql(params, ftsText)}${typedPlaceIdsSql(params, ftsText, places)}))`);
+    clauses.push(`(${matchesSql(params, ftsText)}${typedPlaceSql(params, ftsText, places)})`);
   }
 
   return `(${clauses.join(" AND ")})`;
 }
 
-// querytree() is '' or 'T' for a query the index can't narrow down: "-senior" alone read
-// the whole search index for over 20 s. It finds nothing instead.
-function matchingIdsSql(params: SqlParam[], text: string): string {
-  return `SELECT job_search_ids(q) FROM (SELECT ${tsquerySql(params, text)} AS q) s WHERE querytree(q) NOT IN ('', 'T')`;
+// The connection settings every search runs with (searchQuery in db.ts). A job's search_tsv
+// is stored outside its row, and the planner doesn't count what reading it costs: left
+// alone it read the whole table. Compiling the query took longer than it saved.
+export const SEARCH_SETTINGS = "-c enable_seqscan=off -c cpu_tuple_cost=0.5 -c jit=off";
+
+// The jobs that match the text, found in idx_jobs_active_search_places (src/store/db.js).
+// The index doesn't know where words stand, so for a phrase it gives every job with all the
+// words; the title (stored in the row) settles many of them, and search_tsv is read only
+// for the rest, after the other filters. querytree() is '' or 'T' for text the index can't
+// narrow down: "-senior" alone read all of it for over 20 s. It finds nothing instead.
+function matchesSql(params: SqlParam[], text: string): string {
+  const q = tsquerySql(params, text);
+  // Not with an exclusion: -"data science" would then exclude every job with both words.
+  const words = `(CASE WHEN ${q}::text LIKE '%!%' THEN ${q} ELSE regexp_replace(${q}::text, '<[-0-9]+>', '&', 'g')::tsquery END)`;
+  return `querytree(${q}) NOT IN ('', 'T') AND search_tsv @@ ${words} AND (${words} = ${q} OR title_tsv @@ ${q} OR search_tsv @@ ${q})`;
 }
 
-// With a place in the text, also the jobs there that match the other words. Added to the
-// one list of ids: as a second condition OR-ed to it, Postgres scanned the table (> 15 s).
-function typedPlaceIdsSql(params: SqlParam[], text: string, places: string[]): string {
+// With a place in the text, also the jobs there that match the other words.
+function typedPlaceSql(params: SqlParam[], text: string, places: string[]): string {
   const typed = splitPlaces(text, places);
   if (!typed) return "";
-  const wheres = ["is_active = TRUE"];
+  const wheres: string[] = [];
   if (typed.places.length > 0) wheres.push(`places && ${pushParam(params, typed.places)}::text[]`);
   if (typed.remote) wheres.push("remote = TRUE");
-  if (typed.rest) wheres.push(`id IN (${matchingIdsSql(params, typed.rest)})`);
-  return ` UNION ALL SELECT id FROM jobs WHERE ${wheres.join(" AND ")}`;
+  if (typed.rest) wheres.push(matchesSql(params, typed.rest));
+  return ` OR ${wheres.join(" AND ")}`;
+}
+
+// The ORDER BY keys of a search, best jobs first; the feed's usual order settles what is left.
+export function searchOrderSql(params: SqlParam[], search: string, places: string[]): string[] {
+  const typed = hasSearchSyntax(search) ? null : splitPlaces(search, places);
+  const words = typed ? typed.rest : search;
+  const q = words && tsquerySql(params, words);
+  const keys: string[] = [];
+  if (words) {
+    // How much of the text the title and company name hold. On title_tsv, not search_tsv,
+    // which took 7 s to read for "AI". The words are OR'd: AND'd, a title with some of them
+    // ranks the same 1e-20 as one with none. strip(): a title that says a word twice
+    // ("Engineer II or Engineer III") is no better a match.
+    keys.push(`ts_rank(strip(title_tsv), regexp_replace(${q}::text, ' (&|<[-0-9]+>) ', ' | ', 'g')::tsquery) DESC`);
+  }
+  // The place is not a title word: "India" in a title beat better jobs that are in India.
+  if (typed?.places.length) keys.push(`COALESCE(places && ${pushParam(params, typed.places)}::text[], FALSE) DESC`);
+  if (typed?.remote) keys.push("remote DESC");
+  if (words) {
+    // Then titles that say it as typed: to the rank, "designer" is any "design" and the "AI"
+    // of a company name counts. Only titles with the words at all are worth the slower look.
+    keys.push(`(title_tsv @@ ${q} AND ${titleWordBoundarySql(params, words.match(/"([^"]+)"/)?.[1] ?? words)}) DESC`);
+  }
+  keys.push("(published_at < date_trunc('day', NOW()) - INTERVAL '1 year')");
+  return keys;
 }

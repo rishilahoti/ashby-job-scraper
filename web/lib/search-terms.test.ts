@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isSpecialTerm, buildSearchSql, cleanSearch } from "./search-terms.ts";
+import { isSpecialTerm, buildSearchSql, cleanSearch, searchOrderSql } from "./search-terms.ts";
 
 test("isSpecialTerm flags only symbols and acronyms lost by full-text search", () => {
   assert.equal(isSpecialTerm("A+"), true);
@@ -19,7 +19,7 @@ test("isSpecialTerm flags only symbols and acronyms lost by full-text search", (
 test("buildSearchSql: indexed languages search descriptions, bare C still requires a title word", () => {
   for (const text of ["C++", "c++17", "C#", "F#", "C/C++", "C# .NET", ".NET", "C++ engineer"]) {
     const sql = buildSearchSql([], text);
-    assert.match(sql, /job_search_ids/, text);
+    assert.match(sql, /search_tsv @@/, text);
     assert.doesNotMatch(sql, /title ~\*/, text);
   }
   const params: (string | number | boolean | string[])[] = [];
@@ -30,15 +30,13 @@ test("buildSearchSql: indexed languages search descriptions, bare C still requir
 test("buildSearchSql: mixed query ANDs a literal title match with FTS on the rest", () => {
   const params: (string | number | boolean | string[])[] = [];
   const sql = buildSearchSql(params, "Director of IT");
-  assert.match(sql, /title ~\* \$1[\s\S]*AND[\s\S]*job_search_ids/);
+  assert.match(sql, /title ~\* \$1 AND \(querytree[\s\S]*search_tsv @@/);
   assert.equal(params[1], "Director of"); // "IT" pulled out; "of" left for FTS to drop as a stopword
 });
 
 test("buildSearchSql: quoted websearch syntax is left untouched", () => {
   const params: (string | number | boolean | string[])[] = [];
   const sql = buildSearchSql(params, '"machine learning"');
-  // The array form (one bitmap scan), not IN (one primary-key probe per match).
-  assert.match(sql, /^id = ANY\(ARRAY\(SELECT job_search_ids\(q\)/);
   assert.doesNotMatch(sql, /title ~\*/);
   assert.equal(params.length, 1);
   assert.equal(params[0], '"machine learning"');
@@ -64,7 +62,7 @@ test("cleanSearch: a dash on its own is punctuation, not 'exclude the next word'
 });
 
 test("buildSearchSql: only excluded words ('-senior') never reads the whole index", () => {
-  assert.match(buildSearchSql([], "-senior"), /WHERE querytree\(q\) NOT IN \('', 'T'\)/);
+  assert.match(buildSearchSql([], "-senior"), /^\(querytree\(.+?\) NOT IN \('', 'T'\) AND search_tsv/);
 });
 
 test("exclusions still cover the whole term after splitting compound words", () => {
@@ -79,13 +77,26 @@ test("buildSearchSql: a typed place also finds that place's jobs, on top of the 
   const params: (string | number | boolean | string[])[] = [];
   const sql = buildSearchSql(params, "software engineer india", ["India"]);
   assert.deepEqual(params, ["software engineer india", ["India"], "software engineer"]);
-  assert.match(sql, /UNION ALL SELECT id FROM jobs WHERE is_active = TRUE AND places && \$2::text\[\] AND id IN \(/);
-  // One list of ids: OR-ing two made Postgres scan the table and time out.
-  assert.equal(sql.match(/ANY\(ARRAY\(/g)?.length, 1);
+  assert.match(sql, / OR places && \$2::text\[\] AND querytree\(/);
 
-  assert.match(buildSearchSql([], "remote"), /UNION ALL SELECT id FROM jobs WHERE is_active = TRUE AND remote = TRUE\)/);
+  assert.match(buildSearchSql([], "remote"), / OR remote = TRUE\)\)$/);
   // Search syntax goes to Postgres as typed.
   for (const s of ['"new york" nurse', "engineer -india", "india OR nepal"]) {
-    assert.doesNotMatch(buildSearchSql([], s, ["India", "New York (United States)"]), /UNION/, s);
+    assert.doesNotMatch(buildSearchSql([], s, ["India", "New York (United States)"]), /places &&/, s);
   }
+});
+
+test("searchOrderSql: a typed place orders by where the job is, not by the title", () => {
+  const params: (string | number | boolean | string[])[] = [];
+  const sql = searchOrderSql(params, "ai engineer india", ["India"]).join(", ");
+  // Whole words: "ai" is also in "maintenance".
+  assert.deepEqual(params, ["ai engineer", ["India"], "(^|[^a-zA-Z0-9+#])ai engineer($|[^a-zA-Z0-9+#])"]);
+  assert.match(sql, /^ts_rank\(.+ DESC, COALESCE\(places && \$2::text\[\], FALSE\) DESC, \(title_tsv @@ .+ AND title ~\* \$3\) DESC/);
+
+  // Nothing but a place: no words to rank on.
+  assert.doesNotMatch(searchOrderSql([], "jobs in india", ["India"]).join(), /ts_rank|title/);
+  // A phrase is compared without its quotes.
+  const quoted: (string | number | boolean | string[])[] = [];
+  searchOrderSql(quoted, '"data scientist" -senior', []);
+  assert.match(String(quoted[1]), /\)data scientist\(/);
 });

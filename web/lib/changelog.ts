@@ -9,6 +9,13 @@ interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "better-search-order",
+    date: "2027-01-02",
+    title: "Search finds the right jobs first, and faster",
+    description:
+      "Searching a role with a city or country, like \"ai engineer india\", now lists jobs that are really there first, and comes back much sooner. Titles that say what you typed come first, jobs over a year old come last, and one employer's copies of the same job no longer fill the page. Common misspellings such as Banglore and Gurgoan work too.",
+  },
+  {
     id: "home-job-search",
     date: "2027-01-02",
     title: "Search jobs from the home page",
