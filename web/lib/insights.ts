@@ -4,6 +4,8 @@ export type JobDetail = JobWithScore & {
   departmentGroup: string | null;
   minYears: number | null;
   annualMidpoint: number | null;
+  locationRaw: string | null;
+  places: string[] | null;
 };
 
 export type Trend = { name: string; recent: number; previous: number };
