@@ -4,9 +4,8 @@
 let country: Promise<string> | undefined;
 
 export function visitorCountry(): Promise<string> {
-  country ??= fetch("/cdn-cgi/trace", { signal: AbortSignal.timeout(1000) })
-    .then((res) => res.text())
-    .then(parseCountry)
+  // async, so a browser without AbortSignal.timeout also ends in the catch.
+  country ??= (async () => parseCountry(await (await fetch("/cdn-cgi/trace", { signal: AbortSignal.timeout(1000) })).text()))()
     .catch(() => "");
   return country;
 }
