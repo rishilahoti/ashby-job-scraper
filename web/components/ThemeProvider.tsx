@@ -1,11 +1,13 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { msg } from "@/lib/i18n";
 
 export type Theme = "light" | "dark" | "system";
 
 const STORAGE_KEY = "theme";
 export const THEME_ICON = { light: "☀", dark: "☾", system: "◐" } as const;
+export const THEME_NAME = { light: msg("Light"), dark: msg("Dark"), system: msg("System") };
 
 export const nextTheme = (theme: Theme): Theme => ({ light: "dark", dark: "system", system: "light" } as const)[theme];
 

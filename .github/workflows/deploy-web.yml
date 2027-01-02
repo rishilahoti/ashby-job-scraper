@@ -64,6 +64,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22 # as in the Dockerfile; runs the translation script
+
+      # Text added since the last `npm run translate`. What fails stays English, so it never stops a deploy.
+      - name: Translate new text
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node --experimental-strip-types web/scripts/translate.mjs
+
       # Built and loaded locally first (no push) so the scan below gates the push.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

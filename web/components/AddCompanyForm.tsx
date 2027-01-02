@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useRef, type FormEvent } from "react";
-import Link from "next/link";
-import { matchBoardUrl, type Source } from "@/lib/providers";
+import Link from "./LocalLink";
+import { useI18n } from "./I18n";
+import { rich } from "@/lib/i18n/rich";
+import { matchBoardUrl, PROVIDER_NAMES, type Source } from "@/lib/providers";
 
 type Phase = "idle" | "scraping" | "success" | "error";
 
@@ -33,6 +35,7 @@ const SOURCE_META: Record<Source, { label: string; domain: string; placeholder: 
 };
 
 export default function AddCompanyForm() {
+  const { t } = useI18n();
   const [input, setInput] = useState("");
   const [source, setSource] = useState<Source>("ashby");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -71,7 +74,11 @@ export default function AddCompanyForm() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || `Request failed (${res.status})`);
+        // The API puts names in these two messages, so they are written again here.
+        setError(
+          res.status === 404 ? t("No {provider} job board found for \"{slug}\". Double-check the URL.", { provider: SOURCE_META[effectiveSourceForHint].label, slug: slug! })
+          : res.status === 400 ? t("Invalid input. Provide a job board URL ({providers}) or a slug.", { providers: PROVIDER_NAMES.join(", ") })
+          : t(data.error || "Something went wrong. Try again."));
         setPhase("error");
         return;
       }
@@ -80,7 +87,7 @@ export default function AddCompanyForm() {
       setPhase("success");
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
-      setError((err as Error).message || "Network error");
+      setError(t("Network error. Try again."));
       setPhase("error");
     }
   }
@@ -95,14 +102,8 @@ export default function AddCompanyForm() {
   return (
     <div className="max-w-xl mx-auto">
       <div className="mb-8">
-        <h1 className="font-display text-xl font-bold tracking-tight mb-1">
-          Add Company
-        </h1>
-        <p className="text-sm text-ink-secondary leading-relaxed">
-          Paste a job board URL (or company slug) from any supported ATS
-          to start tracking their listings. The system will validate the board
-          exists, then scrape and index all open positions.
-        </p>
+        <h1 className="font-display text-xl font-bold tracking-tight mb-1">{t("Add Company")}</h1>
+        <p className="text-sm text-ink-secondary leading-relaxed">{t("Paste a job board URL (or company slug) from any supported ATS to start tracking their listings. The system will validate the board exists, then scrape and index all open positions.")}</p>
       </div>
 
       {phase === "success" && result ? (
@@ -113,29 +114,27 @@ export default function AddCompanyForm() {
             </span>
             <div className="flex-1 min-w-0">
               <p className="font-display font-semibold text-sm text-ink">
-                {result.alreadyExisted ? "Updated" : "Added"}{" "}
-                <span className="text-positive">{result.company}</span>
+                {rich(result.alreadyExisted ? t("Updated {company}") : t("Added {company}"), { company: <bdi className="text-positive">{result.company}</bdi> })}
               </p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-ink-secondary">
                 <span>
-                  {result.jobs.total} job{result.jobs.total !== 1 ? "s" : ""}{" "}
-                  found
+                  {result.jobs.total === 1 ? t("1 job found") : t("{count} jobs found", { count: result.jobs.total })}
                 </span>
                 {result.jobs.inserted > 0 && (
                   <span className="text-positive">
-                    +{result.jobs.inserted} new
+                    {t("+{count} new", { count: result.jobs.inserted })}
                   </span>
                 )}
                 {result.jobs.updated > 0 && (
                   <span className="text-signal">
-                    {result.jobs.updated} updated
+                    {t("{count} updated", { count: result.jobs.updated })}
                   </span>
                 )}
                 {result.jobs.unchanged > 0 && (
-                  <span>{result.jobs.unchanged} unchanged</span>
+                  <span>{t("{count} unchanged", { count: result.jobs.unchanged })}</span>
                 )}
                 {result.jobs.removed > 0 && (
-                  <span>{result.jobs.removed} removed</span>
+                  <span>{t("{count} removed", { count: result.jobs.removed })}</span>
                 )}
               </div>
               <div className="mt-4 flex items-center gap-3">
@@ -144,7 +143,7 @@ export default function AddCompanyForm() {
                   className="h-8 px-4 inline-flex items-center justify-center rounded-md text-xs font-medium
                              bg-ink text-paper hover:bg-ink/90 transition-colors"
                 >
-                  View jobs
+                  {t("View jobs")}
                 </Link>
                 <button
                   onClick={reset}
@@ -152,7 +151,7 @@ export default function AddCompanyForm() {
                              border border-edge text-ink-secondary hover:border-edge-strong hover:text-ink
                              transition-colors cursor-pointer"
                 >
-                  Add another
+                  {t("Add another")}
                 </button>
               </div>
             </div>
@@ -164,7 +163,7 @@ export default function AddCompanyForm() {
             <span className="block text-xs font-medium text-ink-secondary mb-1.5 font-mono uppercase tracking-wider">
               ATS
             </span>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               {(Object.keys(SOURCE_META) as Source[]).map((s) => (
                 <button
                   key={s}
@@ -189,12 +188,13 @@ export default function AddCompanyForm() {
               htmlFor="ats-url"
               className="block text-xs font-medium text-ink-secondary mb-1.5 font-mono uppercase tracking-wider"
             >
-              {SOURCE_META[source].label} URL or Slug
+              {t("{provider} URL or slug", { provider: SOURCE_META[source].label })}
             </label>
             <div className="relative">
               <input
                 id="ats-url"
                 type="text"
+                dir="ltr"
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value);
@@ -214,19 +214,18 @@ export default function AddCompanyForm() {
               />
               {input.length > 0 && (
                 <span
-                  className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono ${isValid ? "text-positive" : "text-signal"
+                  className={`absolute end-3 top-1/2 -translate-y-1/2 text-xs font-mono ${isValid ? "text-positive" : "text-signal"
                     }`}
                 >
-                  {isValid ? slug : "invalid"}
+                  {isValid ? slug : t("invalid")}
                 </span>
               )}
             </div>
             {input.length > 0 && isValid && (
               <p className="mt-1.5 text-xs text-ink-muted">
-                Will check{" "}
-                <span className="font-mono text-ink-secondary">
-                  {SOURCE_META[effectiveSourceForHint].domain}/{slug}
-                </span>
+                {rich(t("Will check {address}"), {
+                  address: <bdi className="font-mono text-ink-secondary">{SOURCE_META[effectiveSourceForHint].domain}/{slug}</bdi>,
+                })}
               </p>
             )}
           </div>
@@ -248,34 +247,23 @@ export default function AddCompanyForm() {
             {busy && (
               <span className="inline-block w-3.5 h-3.5 border-2 border-paper/30 border-t-paper rounded-full animate-spin" />
             )}
-            {busy ? "Scraping jobs..." : "Add & Scrape"}
+            {busy ? t("Reading jobs...") : t("Add company")}
           </button>
         </form>
       )}
 
       <div className="mt-8 pt-6 border-t border-edge">
-        <h2 className="font-display text-sm font-semibold mb-2">How it works</h2>
+        <h2 className="font-display text-sm font-semibold mb-2">{t("How it works")}</h2>
         <ol className="space-y-1.5 text-xs text-ink-secondary leading-relaxed list-decimal list-inside">
           <li>
-            Pick an ATS, then paste a URL like{" "}
-            <code className="font-mono text-ink bg-surface px-1 py-0.5 rounded">
-              jobs.ashbyhq.com/stripe
-            </code>{" "}
-            or just the slug{" "}
-            <code className="font-mono text-ink bg-surface px-1 py-0.5 rounded">
-              stripe
-            </code>
+            {rich(t("Pick an ATS, then paste a URL like {url} or just the slug {slug}"), {
+              url: <code className="font-mono text-ink bg-surface px-1 py-0.5 rounded">jobs.ashbyhq.com/stripe</code>,
+              slug: <code className="font-mono text-ink bg-surface px-1 py-0.5 rounded">stripe</code>,
+            })}
           </li>
-          <li>
-            The system validates the board exists via that platform&apos;s public API
-          </li>
-          <li>
-            All open positions are scraped, normalized, and scored in real time
-          </li>
-          <li>
-            The company appears in your feed immediately &mdash; future scrapes
-            pick it up automatically
-          </li>
+          <li>{t("The system validates the board exists via that platform's public API")}</li>
+          <li>{t("All open positions are scraped, normalized, and scored in real time")}</li>
+          <li>{t("The company appears in your feed immediately — future scrapes pick it up automatically")}</li>
         </ol>
       </div>
     </div>

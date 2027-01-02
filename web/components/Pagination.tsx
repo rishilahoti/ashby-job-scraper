@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { pushQuery } from "@/lib/push-query";
+import { useI18n } from "./I18n";
 
 export default function Pagination({
   page,
@@ -12,6 +13,7 @@ export default function Pagination({
   totalPages: number;
   total: number;
 }) {
+  const { t } = useI18n();
   const searchParams = useSearchParams();
 
   if (totalPages <= 1) return null;
@@ -25,12 +27,12 @@ export default function Pagination({
   return (
     <div className="flex items-center justify-between pt-6 border-t border-edge mt-2">
       <span className="text-xs text-ink-muted font-mono">
-        {total} jobs &middot; page {page}/{totalPages}
+        {t("{total} jobs · page {page}/{totalPages}", { total, page, totalPages })}
       </span>
       <div className="flex gap-1">
-        <PageButton label="Prev" disabled={page <= 1} onClick={() => goTo(page - 1)} />
+        <PageButton label={t("Prev")} disabled={page <= 1} onClick={() => goTo(page - 1)} />
         <PageButton
-          label="Next"
+          label={t("Next")}
           disabled={page >= totalPages}
           onClick={() => goTo(page + 1)}
         />

@@ -6,9 +6,11 @@ import rules from "../../src/config/rules.json";
 import { resumeTerms, resumeYears, MAX_RESUME_CHARS } from "@/lib/resume-terms";
 import { EXPERIENCE_OPTIONS } from "@/lib/scoring";
 import { setForYou } from "@/lib/for-you";
+import { localHref, msg } from "@/lib/i18n";
+import { useI18n } from "./I18n";
 
 // "auto" asks /api/resume-years. "5+ years" sets no filter: every job is open to them.
-const LEVELS = [{ value: "auto", label: "Read it from my resume" }, ...EXPERIENCE_OPTIONS, { value: "", label: "5+ years" }];
+const LEVELS = [{ value: "auto", label: msg("Read it from my resume") }, ...EXPERIENCE_OPTIONS, { value: "", label: msg("5+ years") }];
 
 // Years of work experience → the ?exp= value: the smallest bracket that covers them.
 const expFor = (years: number) => EXPERIENCE_OPTIONS.find((o) => years < o.under)?.value ?? "";
@@ -46,6 +48,7 @@ const noSubscribe = () => () => {};
 // With "auto", years come from the Experience dates here too; the text goes to
 // /api/resume-years once (not stored) only when there are none to read.
 export default function ResumeMatch() {
+  const { lang, t } = useI18n();
   const router = useRouter();
   const kept = useSyncExternalStore(noSubscribe, keptText, () => "");
   const [typed, setText] = useState<string | null>(null);
@@ -80,7 +83,7 @@ export default function ResumeMatch() {
       setBusy(false);
       if (!res?.ok || typeof data?.years !== "number") {
         // No silent fallback to "any level": that's what showed senior roles to juniors.
-        setError(data?.error ?? "Couldn't read your experience. Pick it instead.");
+        setError(t((data?.error ?? "Couldn't read your experience. Pick it instead.")));
         setExp(null);
         return;
       }
@@ -93,27 +96,22 @@ export default function ResumeMatch() {
     const url = `/?${params}`;
     // Same as the years: a box emptied while waiting stays forgotten.
     if (saved().text === text) setForYou(url);
-    router.push(url);
+    router.push(localHref(lang, url));
   };
 
   return (
     <div className="max-w-xl mx-auto">
       <div className="mb-8">
-        <h1 className="font-display text-xl font-bold tracking-tight mb-1">Match your resume</h1>
+        <h1 className="font-display text-xl font-bold tracking-tight mb-1">{t("Match your resume")}</h1>
         <p className="text-sm text-ink-secondary leading-relaxed">
-          Paste your resume and we&apos;ll show the jobs that share the most skills with it, at your
-          level. Your years of experience are counted in your browser from the dates in your
-          Experience section. Only if it has none we can read is the text sent once to an AI model:
-          Groq, or Google&apos;s Gemini when Groq is busy, whose free tier lets Google use it to
-          improve its products. We don&apos;t save it. Only the skills found in your resume go to the
-          feed. Your resume stays in this browser for next time; empty the box to forget it.
+          {t("Paste your resume and we'll show the jobs that share the most skills with it, at your level. Your years of experience are counted in your browser from the dates in your Experience section. Only if it has none we can read is the text sent once to an AI model: Groq, or Google's Gemini when Groq is busy, whose free tier lets Google use it to improve its products. We don't save it. Only the skills found in your resume go to the feed. Your resume stays in this browser for next time; empty the box to forget it.")}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <span className="block text-xs font-medium text-ink-secondary mb-1.5 font-mono uppercase tracking-wider">
-            Your work experience
+            {t("Your work experience")}
           </span>
           <div className="flex flex-wrap gap-1.5">
             {LEVELS.map((l) => (
@@ -128,7 +126,7 @@ export default function ResumeMatch() {
                     : "border border-edge text-ink-secondary hover:border-edge-strong hover:text-ink"
                   }`}
               >
-                {l.label}
+                {t(l.label)}
               </button>
             ))}
           </div>
@@ -140,9 +138,9 @@ export default function ResumeMatch() {
             setText(e.target.value);
             save({ text: e.target.value });
           }}
-          placeholder="Open your resume, select all, copy, and paste it here."
+          placeholder={t("Open your resume, select all, copy, and paste it here.")}
           rows={14}
-          aria-label="Resume text"
+          aria-label={t("Resume text")}
           className="w-full px-3 py-2 text-sm bg-surface border border-edge rounded-md
                      placeholder:text-ink-muted focus:outline-none focus:border-edge-strong
                      focus:ring-1 focus:ring-edge-strong font-body"
@@ -157,7 +155,7 @@ export default function ResumeMatch() {
         {noTerms && (
           <div className="rounded-md border border-signal/30 bg-signal-soft px-4 py-3">
             <p className="text-sm text-signal font-medium">
-              No skills we track were found. Try pasting the full resume, including the skills section.
+              {t("No skills we track were found. Try pasting the full resume, including the skills section.")}
             </p>
           </div>
         )}
@@ -169,7 +167,7 @@ export default function ResumeMatch() {
                      bg-ink text-paper hover:bg-ink/90
                      disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          {busy ? "Reading your experience..." : "Find matching jobs"}
+          {busy ? t("Reading your experience...") : t("Find matching jobs")}
         </button>
       </form>
     </div>

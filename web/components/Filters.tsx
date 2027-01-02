@@ -7,6 +7,7 @@ import { PROVIDERS } from "@/lib/providers";
 import { parseLocationValues } from "@/lib/location-filter";
 import { EXPERIENCE_OPTIONS } from "@/lib/scoring";
 import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
+import { useI18n } from "./I18n";
 import { CITY_ALTERNATE_NAMES } from "../../src/normalize/city-alternate-names";
 
 // "Bangalore" finds Bengaluru (India): place labels use the current name only.
@@ -28,6 +29,7 @@ function ChecklistDropdown({
   selected: string[];
   onChange: (next: string[]) => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -62,7 +64,7 @@ function ChecklistDropdown({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={`max-w-32.5 pl-2 pr-7.5 text-sm bg-surface border rounded-md focus:outline-none
+        className={`max-w-32.5 ps-2 pe-7.5 text-sm bg-surface border rounded-md focus:outline-none
                     focus:border-edge-strong cursor-pointer flex items-center
           ${selected.length > 0 ? "border-edge-strong text-ink" : "border-edge text-ink-secondary hover:border-edge-strong"}`}
       >
@@ -70,13 +72,13 @@ function ChecklistDropdown({
       </button>
       {open && (
         <div
-          className="absolute right-0 top-full mt-1 z-50 w-56 max-w-[calc(100vw-1rem)] rounded-md border border-edge
+          className="absolute end-0 top-full mt-1 z-50 w-56 max-w-[calc(100vw-1rem)] rounded-md border border-edge
                      bg-paper shadow-xl overflow-hidden p-1"
         >
           <input
             type="search"
-            placeholder={`Search ${label.toLowerCase()}...`}
-            aria-label={`Search ${label.toLowerCase()}`}
+            placeholder={`${t("Search")}...`}
+            aria-label={`${t("Search")}: ${label}`}
             className="mb-1 h-8 w-full rounded border border-edge bg-surface px-2 text-sm
                        text-ink placeholder:text-ink-muted focus:outline-none focus:border-edge-strong"
             value={search}
@@ -116,6 +118,7 @@ export default function Filters({
   locations: string[];
   tagOptions: string[];
 }) {
+  const { lang, t } = useI18n();
   const searchParams = useSearchParams();
 
   const setParam = (key: string, value: string) => {
@@ -180,7 +183,7 @@ export default function Filters({
       <input
         ref={searchBox}
         type="text"
-        placeholder="Search skills, titles, companies..."
+        placeholder={t("Search skills, titles, companies...")}
         defaultValue={current.search}
         onKeyDown={(e) => {
           if (e.key === "Enter") setParam("search", e.currentTarget.value);
@@ -194,7 +197,7 @@ export default function Filters({
         onChange={(e) => setParam("company", e.target.value)}
         className="h-8 max-w-32.5 px-2 text-sm bg-surface border border-edge rounded-md text-ink-secondary focus:outline-none focus:border-edge-strong cursor-pointer"
       >
-        <option value="">All companies</option>
+        <option value="">{t("All companies")}</option>
         {/* The list is the top companies only; a ?company= link to another one still shows it. */}
         {current.company && !companies.includes(current.company) && (
           <option value={current.company}>{current.company}</option>
@@ -206,7 +209,7 @@ export default function Filters({
 
       {/* Source — checklist dropdown */}
       <ChecklistDropdown
-        label="All providers"
+        label={t("All providers")}
         options={PROVIDERS}
         selected={current.source}
         onChange={(next) => setParam("source", next.join(","))}
@@ -214,15 +217,15 @@ export default function Filters({
 
       {/* Department — searchable checklist */}
       <ChecklistDropdown
-        label="All departments"
-        options={departments.map((department) => ({ value: department, label: department }))}
+        label={t("All departments")}
+        options={departments.map((department) => ({ value: department, label: t(department), keywords: department }))}
         selected={current.departments}
         onChange={(next) => setParam("department", next.join(","))}
       />
 
       {/* Location — searchable checklist */}
       <ChecklistDropdown
-        label="All locations"
+        label={t("All locations")}
         // The list is the top locations only; a ?location= link to another one still shows it.
         options={[...current.locations.filter((l) => !locations.includes(l)), ...locations].map(
           (location) => ({ value: location, label: location, keywords: ALTERNATE_NAMES.get(location.toLowerCase().replace(/ \(.*\)$/, "")) })
@@ -237,7 +240,7 @@ export default function Filters({
         onChange={(e) => setParam("tags", e.target.value)}
         className="h-8 max-w-32.5 px-2 text-sm bg-surface border border-edge rounded-md text-ink-secondary focus:outline-none focus:border-edge-strong cursor-pointer"
       >
-        <option value="">All tags</option>
+        <option value="">{t("All tags")}</option>
         {tagOptions.map((tag) => (
           <option key={tag} value={tag.toLowerCase()}>{tag}</option>
         ))}
@@ -246,13 +249,13 @@ export default function Filters({
       {/* Remote Toggle */}
       <button
         onClick={() => setParam("remote", current.remote === "true" ? "" : "true")}
-        className={`h-8 max-w-32.5 px-3 text-xs font-mono rounded-md border transition-colors cursor-pointer
+        className={`h-8 px-3 text-xs font-mono whitespace-nowrap rounded-md border transition-colors cursor-pointer
           ${current.remote === "true"
             ? "bg-ink text-paper border-ink"
             : "bg-surface border-edge text-ink-secondary hover:border-edge-strong"
           }`}
       >
-        REMOTE
+        {t("REMOTE")}
       </button>
 
       {/* Employment Type */}
@@ -262,24 +265,24 @@ export default function Filters({
         className="h-8 max-w-32.5 px-2 text-sm bg-surface border border-edge rounded-md
                    text-ink-secondary focus:outline-none focus:border-edge-strong cursor-pointer"
       >
-        <option value="">All types</option>
-        <option value="FullTime">Full Time</option>
-        <option value="Intern">Intern</option>
-        <option value="Contract">Contract</option>
-        <option value="PartTime">Part Time</option>
+        <option value="">{t("All types")}</option>
+        <option value="FullTime">{t("Full Time")}</option>
+        <option value="Intern">{t("Intern")}</option>
+        <option value="Contract">{t("Contract")}</option>
+        <option value="PartTime">{t("Part Time")}</option>
       </select>
 
       {/* Experience: jobs asking at most this many years */}
       <select
         value={current.exp}
         onChange={(e) => setParam("exp", e.target.value)}
-        aria-label="Experience"
+        aria-label={t("Experience")}
         className="h-8 max-w-32.5 px-2 text-sm bg-surface border border-edge rounded-md
                    text-ink-secondary focus:outline-none focus:border-edge-strong cursor-pointer"
       >
-        <option value="">Any experience</option>
+        <option value="">{t("Any experience")}</option>
         {EXPERIENCE_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
+          <option key={o.value} value={o.value}>{t(o.label)}</option>
         ))}
       </select>
 
@@ -290,15 +293,15 @@ export default function Filters({
         className="h-8 max-w-32.5 px-2 text-sm bg-surface border border-edge rounded-md
                    text-ink-secondary focus:outline-none focus:border-edge-strong cursor-pointer"
       >
-        <option value="score">Score</option>
-        <option value="newest">Newest first</option>
-        <option value="oldest">Oldest first</option>
+        <option value="score">{t("Score")}</option>
+        <option value="newest">{t("Newest first")}</option>
+        <option value="oldest">{t("Oldest first")}</option>
       </select>
 
       {/* Clear */}
       {current.match.length > 0 && (
         <span className="h-8 inline-flex items-center text-xs text-ink-muted">
-          Matching your resume: {current.match.join(", ")}
+          {t("Matching your resume: {skills}", { skills: current.match.join(", ") })}
         </span>
       )}
 
@@ -307,8 +310,14 @@ export default function Filters({
           onClick={() => pushQuery("?")}
           className="h-8 px-3 text-xs text-ink-muted hover:text-ink transition-colors cursor-pointer"
         >
-          Clear all
+          {t("Clear all")}
         </button>
+      )}
+
+      {lang !== "en" && (
+        <p className="w-full text-xs text-ink-muted">
+          {t("Job posts stay in their original language, mostly English. Search in English to find the most jobs.")}
+        </p>
       )}
     </div>
   );

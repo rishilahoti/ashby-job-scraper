@@ -29,7 +29,7 @@ WORKDIR /repo/web
 # Two outside things fail a build now and then: prerender queries hit "too many clients" when the
 # 50-connection database happens to be full, or the Cloudflare tunnel stalls past the 10 s connect
 # timeout (2026-12-14). Retry for those reasons only. (Fonts are local files,
-# see app/home/page.tsx, so the build downloads nothing else.)
+# see app/(en)/home/page.tsx, so the build downloads nothing else.)
 RUN --mount=type=secret,id=database_url,required=true \
     export DATABASE_URL; DATABASE_URL="$(cat /run/secrets/database_url)"; \
     for attempt in 1 2 3; do \

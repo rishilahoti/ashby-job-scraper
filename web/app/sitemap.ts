@@ -1,19 +1,31 @@
 import type { MetadataRoute } from "next";
 import { query, EMPTY_ON_DB_ERROR } from "@/lib/db";
 import { MIN_DESCRIPTION_CHARS } from "@/lib/content";
+import { languageLinks, pageUrl, TRANSLATIONS } from "@/lib/i18n";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ashbyhq-scraper.vercel.app";
 
 export const revalidate = 86400;
 
-const staticUrls: MetadataRoute.Sitemap = [
-  { url: `${siteUrl}/home`, lastModified: new Date(), changeFrequency: "weekly", priority: 1.0 },
-  { url: `${siteUrl}/insights`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-  { url: `${siteUrl}/open-source`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
-  { url: `${siteUrl}/contact`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
-  { url: `${siteUrl}/privacy`, lastModified: new Date(), changeFrequency: "yearly", priority: 0.3 },
-  { url: siteUrl, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9 },
+const pages: [path: string, changeFrequency: "hourly" | "daily" | "weekly" | "monthly" | "yearly", priority: number][] = [
+  ["/home", "weekly", 1.0],
+  ["/", "hourly", 0.9],
+  ["/insights", "daily", 0.9],
+  ["/open-source", "monthly", 0.5],
+  ["/contact", "monthly", 0.5],
+  ["/privacy", "yearly", 0.3],
 ];
+
+// Each page in every language, English first, all listing the others.
+const staticUrls: MetadataRoute.Sitemap = (["en", ...TRANSLATIONS] as const).flatMap((lang) =>
+  pages.map(([path, changeFrequency, priority]) => ({
+    url: pageUrl(siteUrl, lang, path),
+    lastModified: new Date(),
+    changeFrequency,
+    priority: lang === "en" ? priority : priority * 0.6,
+    alternates: { languages: languageLinks(siteUrl, path) },
+  }))
+);
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {

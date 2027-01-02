@@ -17,7 +17,7 @@
     "job-scraper",
     "job-tracker"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "cities.json": "^1.1.65",
     "commander": "^14.0.3",

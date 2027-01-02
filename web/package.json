@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "translate": "node --experimental-strip-types scripts/translate.mjs",
     "test": "node --experimental-strip-types --test lib/*.test.ts"
   },
   "dependencies": {
