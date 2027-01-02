@@ -13,11 +13,11 @@
     overflow-wrap: anywhere;
   }
 
-  .left { right: calc(50% + 37.5rem); }
-  .right { left: calc(50% + 37.5rem); }
+  .left { inset-inline-end: calc(50% + 37.5rem); }
+  .right { inset-inline-start: calc(50% + 37.5rem); }
 }
 
 /* The lower right corner belongs to notifications when space is tight. */
 @media (max-height: 46rem) {
-  body:has([aria-label="Notifications"]) .right { display: none; }
+  body:has(#notifications) .right { display: none; }
 }

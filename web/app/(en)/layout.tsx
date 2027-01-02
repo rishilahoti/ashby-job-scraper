@@ -4,8 +4,8 @@ import "../globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { I18nProvider } from "@/components/I18n";
 import { PROVIDER_NAMES } from "@/lib/providers";
-import { pageUrl, savedLangScript } from "@/lib/i18n";
-import { getLang, getMessages, getT } from "@/lib/i18n/server";
+import { dirOf, pageUrl, savedLangScript } from "@/lib/i18n";
+import { getClientMessages, getLang, getT } from "@/lib/i18n/server";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ashbyhq-scraper.vercel.app";
 const providerList = PROVIDER_NAMES.join(", ");
@@ -74,10 +74,10 @@ const themeScript = `
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await getLang();
   return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={lang} dir={dirOf(lang)} suppressHydrationWarning>
       <body suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: lang === "en" ? savedLangScript + themeScript : themeScript }} />
-        <I18nProvider lang={lang} messages={await getMessages()}>
+        <I18nProvider lang={lang} messages={await getClientMessages()}>
           <ThemeProvider>
             {children}
           </ThemeProvider>

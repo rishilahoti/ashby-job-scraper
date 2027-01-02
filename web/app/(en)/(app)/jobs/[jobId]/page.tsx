@@ -9,7 +9,7 @@ import SourceTag from "@/components/SourceTag";
 import { hasContent } from "@/lib/content";
 import { jobPosting } from "@/lib/job-posting";
 import JobInsights from "@/components/JobInsights";
-import { localeOf, type Key } from "@/lib/i18n";
+import { localeOf } from "@/lib/i18n";
 import { getLang, getT } from "@/lib/i18n/server";
 
 // Scraper runs daily, so a day-old render is at most one scrape behind — and
@@ -99,7 +99,7 @@ export default async function JobDetailPage({
         href="/"
         className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-ink transition-colors mb-6"
       >
-        <span>&larr;</span>
+        <span className="rtl:-scale-x-100">&larr;</span>
         <span>{t("Back to feed")}</span>
       </Link>
 
@@ -107,12 +107,12 @@ export default async function JobDetailPage({
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight leading-tight mb-1">
-            {job.title}
+            <bdi>{job.title}</bdi>
           </h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-sm font-medium text-ink-secondary">{job.company}</span>
+            <span className="text-sm font-medium text-ink-secondary"><bdi>{job.company}</bdi></span>
             <span className="text-edge-strong">&middot;</span>
-            <span className="text-sm text-ink-muted">{job.location}</span>
+            <span className="text-sm text-ink-muted"><bdi>{job.location}</bdi></span>
             <span className="text-edge-strong">&middot;</span>
             <SourceTag source={job.source} />
             {job.remote && (
@@ -136,14 +136,14 @@ export default async function JobDetailPage({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-surface rounded-lg mb-6">
         <MetaCell label={t("Department")} value={job.department} />
         <MetaCell label={t("Team")} value={job.team} />
-        <MetaCell label={t("Type")} value={t(formatEmploymentType(job.employmentType) as Key)} />
+        <MetaCell label={t("Type")} value={t(formatEmploymentType(job.employmentType))} />
         <MetaCell label={t("Posted")} value={formatDate(job.publishedAt, localeOf(lang))} />
         {job.compensationSummary && (
           <div className="col-span-2 sm:col-span-4">
             <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted mb-0.5">
               {t("Compensation")}
             </p>
-            <p className="text-sm font-mono text-positive font-medium">{job.compensationSummary}</p>
+            <p className="text-sm font-mono text-positive font-medium"><bdi>{job.compensationSummary}</bdi></p>
           </div>
         )}
       </div>
@@ -176,7 +176,7 @@ export default async function JobDetailPage({
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-1.5 h-9 px-5 bg-signal text-white text-sm font-medium rounded-md hover:bg-signal-muted transition-colors"
           >
-            {t("Apply")} &rarr;
+            {t("Apply")} <span className="rtl:-scale-x-100">&rarr;</span>
           </a>
         )}
         <StatusButton jobId={job.jobId} targetStatus="applied" label={t("Mark Applied")} />
@@ -191,6 +191,7 @@ export default async function JobDetailPage({
           {t("Employer description")}
         </p>
         <div
+          dir="auto"
           className="text-sm leading-relaxed text-ink-secondary whitespace-pre-wrap"
           style={{ maxHeight: "60vh", overflowY: "auto" }}
         >
@@ -207,7 +208,7 @@ function MetaCell({ label, value }: { label: string; value: string | null }) {
       <p className="text-[10px] font-mono uppercase tracking-wider text-ink-muted mb-0.5">
         {label}
       </p>
-      <p className="text-sm text-ink">{value || "—"}</p>
+      <p className="text-sm text-ink"><bdi>{value || "—"}</bdi></p>
     </div>
   );
 }

@@ -82,7 +82,7 @@ export default async function FeedPage() {
           <Stat label={t("Jobs")} value={stats.total} />
           <Stat label={t("Companies")} value={stats.companies} />
         </div>
-        <Link href="/insights" className="text-sm text-signal font-medium hover:underline">{t("Hiring insights")} →</Link>
+        <Link href="/insights" className="text-sm text-signal font-medium hover:underline">{t("Hiring insights")} <span className="inline-block rtl:-scale-x-100">→</span></Link>
       </div>
 
       <Suspense fallback={null}>

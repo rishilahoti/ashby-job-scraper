@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2027-01-02",
     title: "Use the site in your language",
     description:
-      "The feed, home page, job pages and resume matching are now available in Spanish, Japanese, French, German, Portuguese and Hindi. Pick a language from the globe in the header and it's remembered in this browser. Job posts stay in the language the company wrote them in.",
+      "Ashby Jobs is now available in 23 languages, from Spanish, Japanese and Hindi to Arabic. Pick yours from the globe in the header and it's remembered in this browser. The translations are automatic, and job posts stay in the language the company wrote them in.",
   },
   {
     id: "jobs-near-you-first",
@@ -342,6 +342,7 @@ export const FEEDBACK_ID = "feedback";
 export interface AppNotification {
   id: string;
   kicker: string;
+  date?: string; // YYYY-MM-DD, shown after the kicker
   title: string;
   description: string;
   action: { label: string; href: string; external?: boolean };
@@ -350,9 +351,6 @@ export interface AppNotification {
 // Changelog entries that also get a notification, newest first. Not every
 // entry deserves one: add an id here when a feature should be announced.
 const ANNOUNCED_IDS = ["yc-wellfound", "resume-match", "more-providers", "department-groups", "role-and-tech-tags", "auth"];
-
-const shortDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 // The notification stack, top first. The sponsor card goes last and never
 // fully disappears: once dismissed it lives on as the nav bar's Sponsor button.
@@ -368,7 +366,8 @@ export const NOTIFICATIONS: AppNotification[] = [
     const entry = CHANGELOG.find((e) => e.id === id)!;
     return {
       id,
-      kicker: `What's new · ${shortDate(entry.date)}`,
+      kicker: "What's new",
+      date: entry.date,
       title: entry.title,
       description: entry.description,
       action: { label: "See what's new", href: "/changelog" },

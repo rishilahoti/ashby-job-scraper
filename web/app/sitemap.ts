@@ -7,26 +7,25 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ashbyhq-scraper.ver
 
 export const revalidate = 86400;
 
-// The pages every language has an indexed version of, each listing the others.
-const translations: MetadataRoute.Sitemap = ["/home", "/"].flatMap((path) =>
-  TRANSLATIONS.map((lang) => ({
+const pages: [path: string, changeFrequency: "hourly" | "daily" | "weekly" | "monthly" | "yearly", priority: number][] = [
+  ["/home", "weekly", 1.0],
+  ["/", "hourly", 0.9],
+  ["/insights", "daily", 0.9],
+  ["/open-source", "monthly", 0.5],
+  ["/contact", "monthly", 0.5],
+  ["/privacy", "yearly", 0.3],
+];
+
+// Each page in every language, English first, all listing the others.
+const staticUrls: MetadataRoute.Sitemap = (["en", ...TRANSLATIONS] as const).flatMap((lang) =>
+  pages.map(([path, changeFrequency, priority]) => ({
     url: pageUrl(siteUrl, lang, path),
     lastModified: new Date(),
-    changeFrequency: "weekly" as const,
-    priority: 0.6,
+    changeFrequency,
+    priority: lang === "en" ? priority : priority * 0.6,
     alternates: { languages: languageLinks(siteUrl, path) },
   }))
 );
-
-const staticUrls: MetadataRoute.Sitemap = [
-  { url: `${siteUrl}/home`, lastModified: new Date(), changeFrequency: "weekly", priority: 1.0, alternates: { languages: languageLinks(siteUrl, "/home") } },
-  { url: `${siteUrl}/insights`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-  { url: `${siteUrl}/open-source`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
-  { url: `${siteUrl}/contact`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
-  { url: `${siteUrl}/privacy`, lastModified: new Date(), changeFrequency: "yearly", priority: 0.3 },
-  { url: siteUrl, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9, alternates: { languages: languageLinks(siteUrl, "/") } },
-  ...translations,
-];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {

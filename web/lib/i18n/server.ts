@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { lang as langParam } from "next/root-params";
 import { isLang, translator, type Lang } from "./index";
 
-/** The page's language: from /ja/..., or English for the pages without a prefix. */
+/** The page's language: from /ja/..., or English without a prefix. */
 export async function getLang(): Promise<Lang> {
   const lang = await langParam();
   if (lang === undefined) return "en";
@@ -10,9 +10,17 @@ export async function getLang(): Promise<Lang> {
   return lang;
 }
 
-export async function getMessages(): Promise<Record<string, string>> {
+type Messages = { client: Record<string, string>; server: Record<string, string> };
+
+async function getMessages(): Promise<Messages> {
   const lang = await getLang();
-  return lang === "en" ? {} : (await import(`./${lang}.json`)).default;
+  return lang === "en" ? { client: {}, server: {} } : (await import(`./messages/${lang}.json`)).default;
 }
 
-export const getT = async () => translator(await getMessages());
+/** The texts to send to the browser. */
+export const getClientMessages = async () => (await getMessages()).client;
+
+export async function getT() {
+  const { client, server } = await getMessages();
+  return translator({ ...client, ...server });
+}

@@ -10,7 +10,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ashbyhq-scraper.ver
 // translated, so each would be a near copy of the English page for every language.
 const disallow = [
   "/api/", "/?", "/applied", "/ignored", "/add", "/feedback", "/signin", "/profile",
-  ...TRANSLATIONS.flatMap((lang) => ["?", "/applied", "/ignored", "/signin", "/profile", "/jobs/"].map((path) => `/${lang}${path}`)),
+  ...TRANSLATIONS.flatMap((lang) => ["?", "/applied", "/ignored", "/add", "/feedback", "/signin", "/profile", "/jobs/"].map((path) => `/${lang}${path}`)),
 ];
 
 // Job pages are long-tail ISR and ~97% of their hits were bots: every cold or

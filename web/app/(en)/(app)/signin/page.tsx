@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useI18n } from "@/components/I18n";
-import { localHref, type Key } from "@/lib/i18n";
+import { localHref, msg } from "@/lib/i18n";
 
 type Step = "email" | "code";
 
@@ -30,7 +30,7 @@ export default function SignInPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(t((data.error || "Could not send code.") as Key));
+        setError(t(data.error || msg("Could not send code.")));
         return;
       }
       setStep("code");

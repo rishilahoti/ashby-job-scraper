@@ -7,7 +7,6 @@ import { PROVIDERS } from "@/lib/providers";
 import { parseLocationValues } from "@/lib/location-filter";
 import { EXPERIENCE_OPTIONS } from "@/lib/scoring";
 import { useCloseOnOutside } from "@/lib/useCloseOnOutside";
-import type { Key } from "@/lib/i18n";
 import { useI18n } from "./I18n";
 import { CITY_ALTERNATE_NAMES } from "../../src/normalize/city-alternate-names";
 
@@ -65,7 +64,7 @@ function ChecklistDropdown({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={`max-w-32.5 pl-2 pr-7.5 text-sm bg-surface border rounded-md focus:outline-none
+        className={`max-w-32.5 ps-2 pe-7.5 text-sm bg-surface border rounded-md focus:outline-none
                     focus:border-edge-strong cursor-pointer flex items-center
           ${selected.length > 0 ? "border-edge-strong text-ink" : "border-edge text-ink-secondary hover:border-edge-strong"}`}
       >
@@ -73,7 +72,7 @@ function ChecklistDropdown({
       </button>
       {open && (
         <div
-          className="absolute right-0 top-full mt-1 z-50 w-56 max-w-[calc(100vw-1rem)] rounded-md border border-edge
+          className="absolute end-0 top-full mt-1 z-50 w-56 max-w-[calc(100vw-1rem)] rounded-md border border-edge
                      bg-paper shadow-xl overflow-hidden p-1"
         >
           <input
@@ -219,7 +218,7 @@ export default function Filters({
       {/* Department — searchable checklist */}
       <ChecklistDropdown
         label={t("All departments")}
-        options={departments.map((department) => ({ value: department, label: t(department as Key), keywords: department }))}
+        options={departments.map((department) => ({ value: department, label: t(department), keywords: department }))}
         selected={current.departments}
         onChange={(next) => setParam("department", next.join(","))}
       />
@@ -250,7 +249,7 @@ export default function Filters({
       {/* Remote Toggle */}
       <button
         onClick={() => setParam("remote", current.remote === "true" ? "" : "true")}
-        className={`h-8 max-w-32.5 px-3 text-xs font-mono rounded-md border transition-colors cursor-pointer
+        className={`h-8 px-3 text-xs font-mono whitespace-nowrap rounded-md border transition-colors cursor-pointer
           ${current.remote === "true"
             ? "bg-ink text-paper border-ink"
             : "bg-surface border-edge text-ink-secondary hover:border-edge-strong"
@@ -283,7 +282,7 @@ export default function Filters({
       >
         <option value="">{t("Any experience")}</option>
         {EXPERIENCE_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>{t(o.label as Key)}</option>
+          <option key={o.value} value={o.value}>{t(o.label)}</option>
         ))}
       </select>
 

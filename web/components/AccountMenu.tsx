@@ -23,7 +23,7 @@ export default function AccountMenu() {
     return (
       <Link
         href="/signin"
-        className="flex items-center px-3 py-1.5 rounded-md text-sm font-medium
+        className="flex items-center px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap
                    text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
       >
         {t("Sign in")}
@@ -53,7 +53,7 @@ export default function AccountMenu() {
 
       {open && (
         <div
-          className="absolute right-0 top-full mt-2 z-50 w-52 rounded-lg border border-edge
+          className="absolute end-0 top-full mt-2 z-50 w-52 rounded-lg border border-edge
                      bg-paper shadow-xl overflow-hidden animate-menu-in origin-top-right"
         >
           <div className="p-1.5 border-b border-edge">
@@ -70,7 +70,7 @@ export default function AccountMenu() {
                          text-ink-secondary hover:text-ink hover:bg-surface transition-colors cursor-pointer"
             >
               <span className="w-4 text-center text-ink-muted" aria-hidden>{THEME_ICON[theme]}</span>
-              <span className="flex-1 text-left">{t("Theme")}</span>
+              <span className="flex-1 text-start">{t("Theme")}</span>
               <span className="text-xs font-mono text-ink-muted">{t(THEME_NAME[theme])}</span>
             </button>
           </div>
@@ -78,7 +78,7 @@ export default function AccountMenu() {
             <button
               type="button"
               onClick={() => signOut({ callbackUrl: localHref(lang, "/") })}
-              className="w-full text-left px-2 py-1.5 rounded-md text-sm text-signal
+              className="w-full text-start px-2 py-1.5 rounded-md text-sm text-signal
                          hover:bg-signal-soft transition-colors cursor-pointer"
             >
               {t("Sign out")}

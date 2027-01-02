@@ -54,13 +54,14 @@ export default function LanguagePicker({ buttonClass, menuClass, linkClass }: { 
         aria-expanded={open}
         aria-label={`${t("Language")}: ${LANGS[lang]}`}
         title={t("Language")}
+        translate="no"
         className={`flex items-center gap-1 cursor-pointer text-xs font-medium uppercase ${buttonClass}`}
       >
         {GLOBE}
         {lang}
       </button>
       {open && (
-        <div className={`absolute right-0 top-full mt-2 z-50 w-44 rounded-lg border p-1.5 shadow-xl ${menuClass}`}>
+        <div className={`absolute end-0 top-full mt-2 z-50 w-44 max-h-[70vh] overflow-y-auto rounded-lg border p-1.5 shadow-xl ${menuClass}`}>
           <LanguageLinks className={`flex items-center px-3 py-2 rounded-md text-sm ${linkClass}`} />
         </div>
       )}
@@ -79,7 +80,7 @@ export function MobileLanguageRow() {
         <span className="flex-1">{t("Language")}</span>
         <span className="text-xs text-ink-muted">{LANGS[lang]}</span>
       </summary>
-      <LanguageLinks className={`${row} pl-10.5`} />
+      <LanguageLinks className={`${row} ps-10.5`} />
     </details>
   );
 }

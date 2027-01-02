@@ -50,6 +50,9 @@
               linear-gradient(90deg, #09133080, #09133044 39%, transparent 58%);
 }
 
+/* The plane flies on the side away from the text. */
+[dir="rtl"] .flight, [dir="rtl"] .sky::before { scale: -1 1; }
+
 .hero {
   padding-block: clamp(3.5rem, 5vw, 6rem) clamp(6rem, 9vw, 11rem);
 }
@@ -98,7 +101,8 @@
 .search .button:focus-visible { outline: 2px solid #111d42; outline-offset: 2px; }
 
 .menu {
-  inset: 4rem 1rem auto auto;
+  top: 4rem;
+  inset-inline-end: 1rem;
   color: var(--ink);
   background: var(--page);
   padding: .75rem;
@@ -113,7 +117,7 @@
 .menu a, .menu button { display: flex; padding: .75rem 1rem; }
 .menu button { border-top: 1px solid var(--line); }
 
-.metrics > div + div { border-left: 1px solid var(--line); }
+.metrics > div + div { border-inline-start: 1px solid var(--line); }
 .strip {
   overflow: hidden;
   mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent 99%);
@@ -191,11 +195,14 @@
   .hero { padding-block: 2.25rem 58vw; }
   .hero h1 { font-size: clamp(2rem, 10.35vw, 4rem); }
   .hero > p:last-of-type { width: 100%; text-wrap: pretty; }
-  .search { width: 100%; margin-top: 1.5rem; gap: .5rem; padding-left: .875rem; }
+  .search { width: 100%; margin-top: 1.5rem; gap: .5rem; padding-inline-start: .875rem; flex-wrap: wrap; border-radius: 1.75rem; }
+  /* A long button goes on its own line rather than squeeze the box to type in. */
+  .search input { flex: 999 1 8rem; }
+  .search .button { flex-grow: 1; }
   .sky header { gap: .5rem; }
   .sky header > div { gap: .25rem; }
   .sky header > a span { font-size: 1.1rem; }
-  .sky header > a svg { width: 1.2rem; margin-right: .35rem; }
+  .sky header > a svg { width: 1.2rem; margin-inline-end: .35rem; }
   .sky .button { font-size: .8125rem; min-height: 42px; gap: .375rem; padding-inline: .875rem; }
   .metrics > div:nth-child(odd) { border: 0; }
   .panel > div, .panel:first-child > div { height: 54vw; min-height: 0; }
@@ -208,3 +215,11 @@
   .sky .button { padding-inline: .7rem; }
   .sky header button { padding-inline: .25rem; }
 }
+
+@media (max-width: 480px) {
+  /* Too wide beside the logo; the search button just below opens the same page. */
+  .sky header .button:lang(ru, bn, el, kn, ko, nl, pl, ta, te) { display: none; }
+}
+
+.hero h1:lang(hi, bn, te, kn, ta, ar, fa, ur) { line-height: 1.25; }
+.hero h1:lang(ta) { font-size: clamp(1.5rem, 6.6vw, 3.25rem); }

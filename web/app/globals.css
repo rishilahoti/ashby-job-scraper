@@ -52,9 +52,14 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.025em;
 }
 
-/* The tight spacing of the Latin headings breaks joined Hindi letters and crowds Japanese. */
-:is(:lang(hi), :lang(ja)) :is(h1, h2, h3, a, button, summary, dd) {
+/* The tight spacing of the Latin headings breaks joined letters (Hindi, Arabic) and crowds the other scripts. */
+:lang(zh, ja, ko, hi, te, ta, kn, bn, ur, ar, fa) {
   letter-spacing: normal !important;
+}
+
+/* A typewriter font pulls joined Arabic letters apart. */
+:lang(ur, ar, fa) .font-mono:not(code, [dir="ltr"]) {
+  font-family: var(--font-body);
 }
 
 ::selection {

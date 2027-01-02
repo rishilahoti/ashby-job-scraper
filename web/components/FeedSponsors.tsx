@@ -46,13 +46,13 @@ export default function FeedSponsors() {
             </svg>
             <h2 className="font-bold">{t("Sponsor Ashby Jobs")}</h2>
             <p className={copy}>{t("Show your product to people searching for their next role.")}</p>
-            <span className={action}>{t("Advertise here")} <span aria-hidden>→</span></span>
+            <span className={action}>{t("Advertise here")} <span aria-hidden className="inline-block rtl:-scale-x-100">→</span></span>
           </Link>
         )}
       </aside>
-      <aside className={styles.right} aria-label="Feed partner or community support">
+      <aside className={styles.right} aria-label={t("Feed partner or community support")}>
         {right ? <SponsorCard sponsor={right} /> : (
-          <a href={COFFEE_URL} className={card} data-umami-event="Feed coffee">
+          <a href={COFFEE_URL} target="_blank" rel="noopener noreferrer" className={card} data-umami-event="Feed coffee">
             <h2 className="font-bold">{t("Found a job here?")}</h2>
             <p className={copy}>{t("Help cover the servers that keep this feed free.")}</p>
             <span className="mt-4 inline-block rounded-md bg-[#ffdd00] px-3 py-1.5 text-sm font-semibold text-black">{t("Buy me a coffee")}</span>
@@ -64,10 +64,11 @@ export default function FeedSponsors() {
 }
 
 function SponsorCard({ sponsor }: { sponsor: FeedSponsor }) {
+  const { t } = useI18n();
   return (
     <a href={sponsor.href} target="_blank" rel="sponsored noopener noreferrer"
       className={card} data-umami-event={`Feed sponsor: ${sponsor.name} (${sponsor.side})`}>
-      <span className="block text-xs text-ink-secondary">Sponsored</span>
+      <span className="block text-xs text-ink-secondary">{t("Sponsored")}</span>
       <Image src={sponsor.logo} alt={sponsor.name} width={144} height={40} className="mt-3 h-10 w-full object-contain object-left" />
       <p className={copy}>{sponsor.message}</p>
       <span className={action}>{sponsor.cta} <span aria-hidden>↗</span></span>

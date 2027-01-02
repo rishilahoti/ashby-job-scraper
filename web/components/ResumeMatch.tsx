@@ -6,11 +6,11 @@ import rules from "../../src/config/rules.json";
 import { resumeTerms, resumeYears, MAX_RESUME_CHARS } from "@/lib/resume-terms";
 import { EXPERIENCE_OPTIONS } from "@/lib/scoring";
 import { setForYou } from "@/lib/for-you";
-import { localHref, type Key } from "@/lib/i18n";
+import { localHref, msg } from "@/lib/i18n";
 import { useI18n } from "./I18n";
 
 // "auto" asks /api/resume-years. "5+ years" sets no filter: every job is open to them.
-const LEVELS = [{ value: "auto", label: "Read it from my resume" }, ...EXPERIENCE_OPTIONS, { value: "", label: "5+ years" }];
+const LEVELS = [{ value: "auto", label: msg("Read it from my resume") }, ...EXPERIENCE_OPTIONS, { value: "", label: msg("5+ years") }];
 
 // Years of work experience → the ?exp= value: the smallest bracket that covers them.
 const expFor = (years: number) => EXPERIENCE_OPTIONS.find((o) => years < o.under)?.value ?? "";
@@ -83,7 +83,7 @@ export default function ResumeMatch() {
       setBusy(false);
       if (!res?.ok || typeof data?.years !== "number") {
         // No silent fallback to "any level": that's what showed senior roles to juniors.
-        setError(t((data?.error ?? "Couldn't read your experience. Pick it instead.") as Key));
+        setError(t((data?.error ?? "Couldn't read your experience. Pick it instead.")));
         setExp(null);
         return;
       }
@@ -126,7 +126,7 @@ export default function ResumeMatch() {
                     : "border border-edge text-ink-secondary hover:border-edge-strong hover:text-ink"
                   }`}
               >
-                {t(l.label as Key)}
+                {t(l.label)}
               </button>
             ))}
           </div>

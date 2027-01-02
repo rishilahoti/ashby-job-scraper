@@ -55,15 +55,15 @@ const guide = (t: T) => [
 ];
 
 const wordmark = (
-  <span className="inline-flex items-center text-[21px] font-bold tracking-[-0.055em]">
-    <PaperPlaneIcon className="mr-2 size-6 -rotate-12" aria-hidden />
+  <span dir="ltr" className="inline-flex items-center text-[21px] font-bold tracking-[-0.055em]">
+    <PaperPlaneIcon className="me-2 size-6 -rotate-12" aria-hidden />
     Ashby<span className={styles.accent}>Tracker</span>
   </span>
 );
 
 const browse = (t: T) => (
   <Link href="/" prefetch={false} className={styles.button}>
-    {t("Browse Jobs")} <ArrowRightIcon className="size-[18px]" aria-hidden />
+    {t("Browse Jobs")} <ArrowRightIcon className="size-[18px] rtl:-scale-x-100" aria-hidden />
   </Link>
 );
 
@@ -238,7 +238,7 @@ export default async function HomePage() {
               <input id="job-search" type="search" name="search" placeholder={t("Title or company")}
                 className="min-w-0 flex-1 outline-none placeholder:text-[#555e79]" />
               <button type="submit" className={styles.button}>
-                {t("Search jobs")} <ArrowRightIcon aria-hidden className="hidden size-[18px] lg:block" />
+                {t("Search jobs")} <ArrowRightIcon aria-hidden className="hidden size-[18px] lg:block rtl:-scale-x-100" />
               </button>
             </form>
           </section>
@@ -274,7 +274,7 @@ export default async function HomePage() {
                       <Image alt="" src={image} unoptimized className="size-full object-cover" />
                     </div>
                     <h3 className="mt-5 flex items-center justify-between gap-3 text-xl font-semibold tracking-[-0.035em]">
-                      {title} <ArrowTopRightIcon aria-hidden className="size-5 shrink-0" />
+                      {title} <ArrowTopRightIcon aria-hidden className="size-5 shrink-0 rtl:-scale-x-100" />
                     </h3>
                     <p className="mt-2 max-w-[58ch] text-[15px] leading-relaxed text-[var(--muted)]">{text}</p>
                   </Link>

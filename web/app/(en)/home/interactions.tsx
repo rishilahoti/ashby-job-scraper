@@ -68,7 +68,7 @@ export function CompanyStrip({ logos }: { logos: string[] }) {
 
   return (
     <section aria-label={t("Companies with active jobs")} className="relative border-y border-[var(--line)] py-8 md:py-10">
-      <div className={styles.strip}>
+      <div dir="ltr" className={styles.strip}>
         <div className={styles.track} style={paused ? { animationPlayState: "paused" } : undefined}>
           {[0, 1].map((copy) => (
             <div key={copy} aria-hidden={copy === 1} className="flex shrink-0 items-center justify-around">
@@ -83,7 +83,7 @@ export function CompanyStrip({ logos }: { logos: string[] }) {
         </div>
       </div>
       <button type="button" onClick={() => setPaused(!paused)} aria-label={paused ? t("Play company list") : t("Pause company list")}
-        className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--page)] p-3 motion-reduce:hidden">
+        className="absolute top-1/2 end-2 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--page)] p-3 motion-reduce:hidden">
         <Control aria-hidden />
       </button>
     </section>
