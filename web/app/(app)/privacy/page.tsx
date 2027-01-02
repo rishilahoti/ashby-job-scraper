@@ -15,7 +15,7 @@ export default function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="font-display text-xl font-bold tracking-tight mb-2">Privacy policy</h1>
-      <p className="text-xs text-ink-muted mb-6">Last updated December 24, 2026</p>
+      <p className="text-xs text-ink-muted mb-6">Last updated January 2, 2027</p>
 
       <p className={P}>
         Ashby Jobs (jobs.whatrunsindia.com) lists public job postings from company career pages. You can

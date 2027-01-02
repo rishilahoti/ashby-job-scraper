@@ -116,7 +116,7 @@ function typedPlaceSql(params: SqlParam[], text: string, places: string[]): stri
 }
 
 // The ORDER BY keys of a search, best jobs first; the feed's usual order settles what is left.
-// `near`: the visitor's country, for a search that doesn't name a place itself.
+// `near`: the visitor's country; /api/jobs leaves it out when the search names a place.
 export function searchOrderSql(params: SqlParam[], search: string, places: string[], near?: string): string[] {
   const typed = hasSearchSyntax(search) ? null : splitPlaces(search, places);
   const words = typed ? typed.rest : search;
@@ -134,7 +134,7 @@ export function searchOrderSql(params: SqlParam[], search: string, places: strin
   if (typed?.remote) keys.push("remote DESC");
   // Then remote jobs that name no place, which may be open to the visitor too. Not level with
   // the country's own: the score favours remote and would put them all above those.
-  if (near && !typed?.places.length) {
+  if (near) {
     keys.push(`(CASE WHEN places && ${pushParam(params, [near])}::text[] THEN 0 WHEN remote AND COALESCE(cardinality(places), 0) = 0 THEN 1 ELSE 2 END)`);
   }
   if (words) {

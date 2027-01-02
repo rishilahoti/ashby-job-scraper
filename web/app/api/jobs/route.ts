@@ -5,7 +5,7 @@ import { DEPARTMENT_GROUPS } from '../../../../src/normalize/departments';
 import countryNames from '../../../../src/normalize/country-names.json';
 import { PROVIDERS } from '@/lib/providers';
 import type { JobFilters } from '@/lib/types';
-import { parseLocationValues, resolveLocations } from '@/lib/location-filter';
+import { namesPlace, parseLocationValues, resolveLocations } from '@/lib/location-filter';
 import { cleanSearch } from '@/lib/search-terms';
 import { EMPLOYMENT_FILTERS, type EmploymentFilter } from '@/lib/employment-type';
 
@@ -133,7 +133,12 @@ export async function GET(request: NextRequest) {
 		// Cloudflare keeps one answer per URL, so the first visitor's country would order everyone's.
 		// Left out where it changes nothing, so those searches still share one cached answer.
 		const near = (countryNames as Record<string, string>)[sp.get('near')?.match(/^[A-Z]{2}$/)?.[0] ?? ''];
-		if (near && filters.search && !filters.locations && (filters.sort ?? 'score') === 'score') filters.near = near;
+		if (
+			near && filters.search && !filters.locations && (filters.sort ?? 'score') === 'score' &&
+			!namesPlace(filters.search, await getLocations().catch(() => []))
+		) {
+			filters.near = near;
+		}
 
 		filters.page = safeInt(sp.get('page'), 1, MAX_PAGE);
 		const limit = safeInt(sp.get('limit'), 40, MAX_LIMIT);

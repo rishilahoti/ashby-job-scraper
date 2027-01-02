@@ -72,6 +72,17 @@ export function splitPlaces(search: string, places: string[]): { rest: string; p
   };
 }
 
+// Places people type that are no place label. "US" isn't read as the United States: "US IT
+// recruiter" and "US healthcare" are jobs in India.
+const REGIONS = /\b(us|u\.s|america|americas|europe|eu|emea|apac|asia|africa|latam|mena)\b/i;
+
+// Whether the text says where, so the visitor's own country shouldn't decide. Unlike
+// splitPlaces' callers, also for "phrase", -word and OR; an excluded place doesn't count.
+export function namesPlace(search: string, places: string[]): boolean {
+  const text = search.replace(/(^|\s)-("[^"]*"|\S+)/g, " ").replace(/["()]/g, " ");
+  return REGIONS.test(text) || Boolean(splitPlaces(text, places)?.places.length);
+}
+
 export function parseLocationValues(value: string | null | undefined): string[] {
   if (!value) return [];
 

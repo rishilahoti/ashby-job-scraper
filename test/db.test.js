@@ -236,7 +236,6 @@ dbTest("a search puts the visitor's country first, then remote jobs that name no
   await insert('4-office', 'Product Designer', [], false);
   await insert('5-india', 'Product Designer', ['Pune (India)', 'India'], false);
   await insert('6-india-weaker', 'Design Lead', ['India'], false);
-  await pool.query(`UPDATE jobs SET remote = NULL WHERE job_id = '4-office' AND company = 'NearTestCo'`);
 
   // The title still comes first: a local job that says less of it is last.
   assert.deepEqual(await search(pool, 'NearTestCo', 'product designer', 'India'),

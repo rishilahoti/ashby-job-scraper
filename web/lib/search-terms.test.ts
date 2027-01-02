@@ -93,9 +93,6 @@ test("searchOrderSql: a typed place orders by where the job is, not by the title
   assert.deepEqual(params, ["ai engineer", ["India"], "(^|[^a-zA-Z0-9+#])ai engineer($|[^a-zA-Z0-9+#])"]);
   assert.match(sql, /^ts_rank\(.+ DESC, COALESCE\(places && \$2::text\[\], FALSE\) DESC, \(title_tsv @@ .+ AND title ~\* \$3\) DESC/);
 
-  // The visitor's own country has no say once they name a place.
-  assert.equal(searchOrderSql([], "ai engineer india", ["India"], "Germany").join(", "), sql);
-
   // Nothing but a place: no words to rank on.
   assert.doesNotMatch(searchOrderSql([], "jobs in india", ["India"]).join(), /ts_rank|title/);
   // A phrase is compared without its quotes.
